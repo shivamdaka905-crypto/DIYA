@@ -1,0 +1,6 @@
+{
+  "name": "Diya",
+  "description": "Diya AI Voice & Automation Assistant with on-device wake word, speech & turn detection, voice macros, persistent memory, and Gemini AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

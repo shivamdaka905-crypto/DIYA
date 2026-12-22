@@ -1,0 +1,126 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User assistant profile, voice persona, and AI routing settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "email": { "type": "string", "description": "Optional user email address." },
+        "personaVoice": { "type": "string", "description": "Selected voice asset key (e.g. maya_Sulafat)." },
+        "aiRouteMode": { "type": "string", "enum": ["GEMINI", "CUSTOM_SERVER", "HYBRID"], "description": "AI inference routing mode." },
+        "customServerUrl": { "type": "string", "description": "Optional user custom server base URL." },
+        "customServerPath": { "type": "string", "description": "Optional endpoint path for custom server." },
+        "customServerFormat": { "type": "string", "enum": ["GENERIC", "OPENAI"], "description": "Payload format for custom server." },
+        "ttsEngine": { "type": "string", "enum": ["POCKET_TTS", "SYSTEM_TTS"], "description": "Preferred TTS engine." },
+        "preferredLanguage": { "type": "string", "description": "Response language preference (Hinglish, Hindi, English)." },
+        "wakeWordEnabled": { "type": "boolean", "description": "Whether background wake-word listening is active." },
+        "bargeInEnabled": { "type": "boolean", "description": "Whether AEC3 voice barge-in is enabled." },
+        "turnDetectionEnabled": { "type": "boolean", "description": "Whether TurnNative acoustic/semantic turn detection is enabled." },
+        "autoReadNotifications": { "type": "boolean", "description": "Whether incoming notifications are read aloud." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "personaVoice",
+        "aiRouteMode",
+        "preferredLanguage",
+        "wakeWordEnabled",
+        "bargeInEnabled",
+        "turnDetectionEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MemoryItem": {
+      "title": "MemoryItem",
+      "description": "Persistent memory fact stored for the assistant.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "title": { "type": "string", "description": "Short summary title." },
+        "content": { "type": "string", "description": "Full memory content." },
+        "category": { "type": "string", "description": "Category tag (Personal, Work, Device, Preference)." },
+        "importance": { "type": "integer", "description": "Priority score from 1 to 5." },
+        "source": { "type": "string", "description": "Optional origin (VOICE, CHAT, MANUAL)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["userId", "title", "content", "category", "importance", "createdAt", "updatedAt"]
+    },
+    "VoiceMacro": {
+      "title": "VoiceMacro",
+      "description": "Multi-step voice automation macro.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "name": { "type": "string", "description": "Macro display name." },
+        "intent": { "type": "string", "description": "Intent description in natural language." },
+        "triggerPhrase": { "type": "string", "description": "Voice trigger phrase." },
+        "stepsJson": { "type": "string", "description": "Serialized JSON array of automation steps." },
+        "paramsCsv": { "type": "string", "description": "Optional comma-separated macro parameters." },
+        "builtin": { "type": "boolean", "description": "Whether seeded from builtin_macros.json." },
+        "enabled": { "type": "boolean", "description": "Whether macro is enabled." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["userId", "name", "intent", "triggerPhrase", "stepsJson", "builtin", "enabled", "createdAt", "updatedAt"]
+    },
+    "ReminderItem": {
+      "title": "ReminderItem",
+      "description": "Scheduled assistant reminder or task alarm.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "title": { "type": "string", "description": "Reminder title." },
+        "dueAtMillis": { "type": "integer", "description": "Scheduled trigger epoch millis." },
+        "repeatType": { "type": "string", "enum": ["ONCE", "DAILY", "WEEKLY"], "description": "Recurrence mode." },
+        "completed": { "type": "boolean", "description": "Completion flag." },
+        "notes": { "type": "string", "description": "Optional notes." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["userId", "title", "dueAtMillis", "repeatType", "completed", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Persisted assistant conversation message.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "role": { "type": "string", "enum": ["USER", "ASSISTANT"], "description": "Sender role." },
+        "text": { "type": "string", "description": "Message text." },
+        "engineUsed": { "type": "string", "description": "AI engine or device handler label." },
+        "actionSummary": { "type": "string", "description": "Optional device action result summary." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["userId", "role", "text", "engineUsed", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user assistant profile and preferences."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryItem" },
+      "description": "User's persistent AI memory facts."
+    },
+    "/users/{userId}/macros/{macroId}": {
+      "schema": { "$ref": "#/entities/VoiceMacro" },
+      "description": "User's built-in and custom automation macros."
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/ReminderItem" },
+      "description": "User's scheduled reminders and alarms."
+    },
+    "/users/{userId}/conversations/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "User's conversation history with Diya."
+    }
+  }
+}

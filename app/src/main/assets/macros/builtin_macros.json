@@ -1,0 +1,121 @@
+{
+  "_comment": [
+    "Macros that ship WITH the app, so they survive a reinstall and never have to",
+    "be re-trained by voice.",
+    "Bump \"version\" to push edits onto installs that already seeded."
+  ],
+  "version": 4,
+  "macros": [
+    {
+      "name": "chatgpt image",
+      "intent": "ChatGPT app me image generate karo aur gallery me save karo",
+      "params": ["image prompt"],
+      "steps": [
+        { "tool": "open_app_by_name", "args": { "name": "ChatGPT" } },
+        { "tool": "wait", "args": { "seconds": 3 } },
+        {
+          "tool": "tap_text",
+          "args": { "text": "New chat", "alt_text": "Start a new chat", "_optional": true }
+        },
+        { "tool": "wait", "args": { "seconds": 2 } },
+        {
+          "tool": "tap_text",
+          "args": { "text": "Ask anything", "alt_text": "Message", "_optional": true }
+        },
+        { "tool": "type_text", "args": { "text": "Create an image: {image_prompt}", "hint": "Message" } },
+        { "tool": "tap_text", "args": { "text": "Send Message", "alt_text": "Send" } },
+        { "tool": "wait", "args": { "seconds": 5 } },
+        {
+          "tool": "wait_for_screen_text",
+          "args": { "text": "Creating image", "mode": "disappear", "timeout_seconds": 150 }
+        },
+        { "tool": "wait", "args": { "seconds": 2 } },
+        { "tool": "tap_text", "args": { "text": "Share", "_optional": true } },
+        { "tool": "wait", "args": { "seconds": 2 } },
+        { "tool": "tap_text", "args": { "text": "Download", "alt_text": "Save", "_optional": true } },
+        { "tool": "wait", "args": { "seconds": 2 } }
+      ]
+    },
+    {
+      "name": "gemini image",
+      "intent": "Gemini app me Images tool se image banao aur gallery me save karo",
+      "params": ["image prompt"],
+      "steps": [
+        { "tool": "open_app_by_name", "args": { "name": "Gemini" } },
+        { "tool": "wait", "args": { "seconds": 3 } },
+        { "tool": "tap_text", "args": { "text": "New chat", "_optional": true } },
+        { "tool": "wait", "args": { "seconds": 2 } },
+        { "tool": "tap_text", "args": { "text": "Add attachments", "_optional": true } },
+        { "tool": "wait", "args": { "seconds": 2 } },
+        { "tool": "tap_text", "args": { "text": "Images", "_optional": true } },
+        { "tool": "wait", "args": { "seconds": 2 } },
+        { "tool": "type_text", "args": { "text": "Generate an image: {image_prompt}" } },
+        { "tool": "tap_text", "args": { "text": "Send" } },
+        {
+          "tool": "wait_for_screen_text",
+          "args": { "text": "Generated image", "mode": "appear", "timeout_seconds": 120 }
+        },
+        { "tool": "wait", "args": { "seconds": 2 } },
+        { "tool": "tap_text", "args": { "text": "Generated image 1", "_optional": true } },
+        { "tool": "wait", "args": { "seconds": 2 } },
+        { "tool": "tap_text", "args": { "text": "Save", "alt_text": "Download", "_optional": true } }
+      ]
+    },
+    {
+      "name": "gemini video",
+      "intent": "Gemini app me Videos tool se video banao aur save karo",
+      "params": ["video prompt"],
+      "steps": [
+        { "tool": "open_app_by_name", "args": { "name": "Gemini" } },
+        { "tool": "wait", "args": { "seconds": 3 } },
+        { "tool": "tap_text", "args": { "text": "New chat", "_optional": true } },
+        { "tool": "wait", "args": { "seconds": 2 } },
+        { "tool": "tap_text", "args": { "text": "Add attachments", "_optional": true } },
+        { "tool": "wait", "args": { "seconds": 2 } },
+        { "tool": "tap_text", "args": { "text": "Videos", "_optional": true } },
+        { "tool": "wait", "args": { "seconds": 2 } },
+        { "tool": "type_text", "args": { "text": "{video_prompt}" } },
+        { "tool": "tap_text", "args": { "text": "Send" } },
+        {
+          "tool": "wait_for_screen_text",
+          "args": { "text": "Your video is ready", "mode": "appear", "timeout_seconds": 180 }
+        },
+        { "tool": "wait", "args": { "seconds": 2 } },
+        { "tool": "tap_text", "args": { "text": "More options", "_optional": true } },
+        { "tool": "wait", "args": { "seconds": 2 } },
+        { "tool": "tap_text", "args": { "text": "Save video", "_optional": true } }
+      ]
+    },
+    {
+      "name": "chatgpt se poochho",
+      "intent": "ChatGPT app me sawaal poochho aur jawab padhke sunao",
+      "params": ["sawaal"],
+      "steps": [
+        { "tool": "open_app_by_name", "args": { "name": "ChatGPT" } },
+        { "tool": "wait", "args": { "seconds": 3 } },
+        { "tool": "tap_text", "args": { "text": "New chat", "alt_text": "Start a new chat", "_optional": true } },
+        { "tool": "wait", "args": { "seconds": 2 } },
+        { "tool": "tap_text", "args": { "text": "Ask anything", "alt_text": "Message", "_optional": true } },
+        { "tool": "type_text", "args": { "text": "{sawaal}", "hint": "Message" } },
+        { "tool": "tap_text", "args": { "text": "Send Message", "alt_text": "Send" } },
+        { "tool": "wait", "args": { "seconds": 10 } },
+        { "tool": "read_screen_text", "args": {} }
+      ]
+    },
+    {
+      "name": "gemini se poochho",
+      "intent": "Gemini app me sawaal poochho aur jawab padhke sunao",
+      "params": ["sawaal"],
+      "steps": [
+        { "tool": "open_app_by_name", "args": { "name": "Gemini" } },
+        { "tool": "wait", "args": { "seconds": 3 } },
+        { "tool": "tap_text", "args": { "text": "New chat", "_optional": true } },
+        { "tool": "wait", "args": { "seconds": 2 } },
+        { "tool": "type_text", "args": { "text": "{sawaal}" } },
+        { "tool": "tap_text", "args": { "text": "Send" } },
+        { "tool": "wait", "args": { "seconds": 10 } },
+        { "tool": "read_screen_text", "args": {} }
+      ]
+    }
+  ]
+}
