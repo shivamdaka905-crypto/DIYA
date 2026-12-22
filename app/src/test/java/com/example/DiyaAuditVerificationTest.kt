@@ -948,4 +948,45 @@ class DiyaAuditVerificationTest {
         )
         println("AUDIT_APP_UPDATER_OK")
     }
+
+    @Test
+    fun stableLiveChatInstructionPreventsReconnects() {
+        val ai = DiyaAiEngine()
+        val cfg = LocalAppConfig()
+        val mems = listOf(
+            com.example.data.MemoryItem(title = "Boss Name", content = "Shivam"),
+            com.example.data.MemoryItem(title = "City", content = "Kathmandu"),
+        )
+        val first = ai.buildStableLiveChatInstruction(cfg, mems)
+        val second = ai.buildStableLiveChatInstruction(cfg, mems.reversed())
+        assertEquals(first, second)
+        assertFalse(first.contains("Current Real-Time & Date:"))
+
+        // Clock/history only injected on first socket turn or time/date queries
+        val firstTurnCtx = ai.buildCompactTurnContext(
+            userMessage = "hello",
+            recentMessages = listOf(com.example.data.ChatMessage(role = "USER", text = "hi")),
+            isFirstTurnOnSocket = true,
+            date = Date(1797739560000L),
+        )
+        assertTrue(firstTurnCtx.contains("Now:"))
+        assertTrue(firstTurnCtx.contains("Recent:"))
+
+        val warmChitChatCtx = ai.buildCompactTurnContext(
+            userMessage = "kya kar rahi ho?",
+            recentMessages = listOf(com.example.data.ChatMessage(role = "USER", text = "hi")),
+            isFirstTurnOnSocket = false,
+            date = Date(1797739560000L),
+        )
+        assertEquals("", warmChitChatCtx)
+
+        val warmTimeQueryCtx = ai.buildCompactTurnContext(
+            userMessage = "abhi kitne baje hain?",
+            recentMessages = emptyList(),
+            isFirstTurnOnSocket = false,
+            date = Date(1797739560000L),
+        )
+        assertTrue(warmTimeQueryCtx.contains("Now:"))
+        println("AUDIT_STABLE_LIVE_WARM_SOCKET_OK")
+    }
 }

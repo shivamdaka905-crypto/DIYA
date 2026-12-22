@@ -126,6 +126,7 @@ class LiveVoiceSpeaker {
         voiceId: String,
         systemInstruction: String,
         firstChunkDeadlineMs: Long = 2_500L,
+        turnContextProvider: ((isFirstTurnOnSocket: Boolean) -> String)? = null,
         callbacks: LiveAskCallbacks,
     ): Boolean {
         val cleanKey = apiKey.filter { it in '!'..'~' }
@@ -138,6 +139,7 @@ class LiveVoiceSpeaker {
             systemInstruction = systemInstruction.ifBlank { DEFAULT_CHAT_INSTRUCTION },
             userText = cleanText,
             firstChunkDeadlineMs = firstChunkDeadlineMs,
+            turnContextProvider = turnContextProvider,
             onFirstAudio = callbacks.onFirstAudio,
             onPcmChunk = callbacks.onPcmChunk,
             onTextDelta = callbacks.onTextDelta,
@@ -261,6 +263,7 @@ class LiveVoiceSpeaker {
             systemInstruction: String,
             userText: String,
             firstChunkDeadlineMs: Long,
+            turnContextProvider: ((isFirstTurnOnSocket: Boolean) -> String)? = null,
             onFirstAudio: () -> Unit,
             onPcmChunk: (ByteArray, Int) -> Unit,
             onTextDelta: (String) -> Unit,
@@ -304,8 +307,14 @@ class LiveVoiceSpeaker {
                 turnDeferred = completionDeferred
             }
 
+            val isFirstTurn = turnsInSession.get() == 0
+            val ctxPrefix = if (enableOutputTranscription) {
+                turnContextProvider?.invoke(isFirstTurn).orEmpty().trim()
+            } else {
+                ""
+            }
             val promptText = if (enableOutputTranscription) {
-                userText
+                if (ctxPrefix.isNotEmpty()) "$ctxPrefix\nUser: $userText" else userText
             } else {
                 "Read this exact line aloud word for word without adding anything: $userText"
             }
@@ -588,10 +597,10 @@ class LiveVoiceSpeaker {
             if (autoHealEnabled && activeApiKey.isNotEmpty() && !isInCooldown()) {
                 val errs = if (wasReady) 0 else consecutiveQuickErrors.incrementAndGet()
                 val delayMs = when {
-                    wasReady -> 280L
-                    errs <= 3 -> 350L
-                    errs <= 5 -> 1_500L
-                    else -> 10_000L
+                    wasReady -> 80L
+                    errs <= 3 -> 250L
+                    errs <= 5 -> 1_200L
+                    else -> 8_000L
                 }
                 scheduleAutoReconnect(delayMs)
             }

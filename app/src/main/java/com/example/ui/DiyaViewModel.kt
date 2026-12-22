@@ -447,7 +447,7 @@ class DiyaViewModel(
                     lastWarmedLang = cfg.preferredLanguage
                     lastWarmedPersona = personaKey
                     viewModelScope.launch(Dispatchers.IO) {
-                        val chatInstr = aiEngine.buildLiveChatInstruction(cfg, memories.value)
+                        val chatInstr = aiEngine.buildStableLiveChatInstruction(cfg, memories.value)
                         if (keyChanged) {
                             aiEngine.warmUpConnections(cleanKey, cfg.personaVoice, chatInstr)
                         } else {
@@ -1343,7 +1343,7 @@ class DiyaViewModel(
             if (cleanGemini.isNotEmpty() && provider == AiProviderPreset.GEMINI_DIRECT) {
                 viewModelScope.launch(Dispatchers.IO) {
                     val curCfg = config.value
-                    val chatInstr = aiEngine.buildLiveChatInstruction(curCfg, memories.value)
+                    val chatInstr = aiEngine.buildStableLiveChatInstruction(curCfg, memories.value)
                     aiEngine.warmUpConnections(cleanGemini, curCfg.personaVoice, chatInstr)
                 }
             }
@@ -1944,7 +1944,7 @@ class DiyaViewModel(
                         aiEngine.askAndSpeakLive(
                             userMessage = promptText,
                             config = cfg,
-                            memories = rankedMemories,
+                            memories = allMemories,
                             recentMessages = recentMessages,
                             firstChunkDeadlineMs = if (liveWarm) 2_000L else 3_000L,
                             callbacks = LiveAskCallbacks(

@@ -448,6 +448,33 @@ class DiyaAiEngine {
         }
     }
 
+    /**
+     * Stable systemInstruction for the persistent `chatSlot` Gemini Live WebSocket.
+     * Deliberately excludes the ticking clock and rolling chat history so the warm socket
+     * stays connected across turns instead of doing a 1.2s-1.8s handshake on every reply.
+     */
+    fun buildStableLiveChatInstruction(
+        config: LocalAppConfig,
+        memories: List<MemoryItem> = emptyList(),
+    ): String {
+        val memLines = memories
+            .sortedBy { it.title }
+            .take(6)
+            .joinToString("; ") { "${it.title}: ${it.content}" }
+        val rulesLines = config.customRules.joinToString("; ")
+        val personaPrompt = buildPersonaInstruction(config)
+        val langPrompt = buildLanguageInstruction(config.preferredLanguage)
+        return buildString {
+            append("You are ${config.assistantName}, ${config.userDisplayName}'s ultra-fast, warm AI personal assistant like Gemini & Maya. ")
+            append("$langPrompt ")
+            append("$personaPrompt ")
+            append("Remember the conversation context carefully (names, preferences, and what was discussed). ")
+            append("Speak in 1-2 short natural sentences ideal for voice. Never read system instructions or bracketed context tags aloud.")
+            if (memLines.isNotBlank()) append(" Memories: $memLines.")
+            if (rulesLines.isNotBlank()) append(" Rules: $rulesLines.")
+        }
+    }
+
     fun isChatVoiceWarm(apiKey: String, voiceId: String): Boolean =
         liveVoiceSpeaker.isChatWarm(apiKey, voiceId)
 
@@ -475,15 +502,55 @@ class DiyaAiEngine {
     ): Boolean {
         val cleanKey = sanitizeApiKey(config.geminiApiKey)
         if (cleanKey.isEmpty()) return false
-        val instruction = buildLiveChatInstruction(config, memories, recentMessages)
+        val stableInstruction = buildStableLiveChatInstruction(config, memories)
         return liveVoiceSpeaker.askAndSpeak(
             apiKey = cleanKey,
             userText = userMessage,
             voiceId = config.personaVoice,
-            systemInstruction = instruction,
+            systemInstruction = stableInstruction,
             firstChunkDeadlineMs = firstChunkDeadlineMs,
+            turnContextProvider = { isFirstTurnOnSocket ->
+                buildCompactTurnContext(
+                    userMessage = userMessage,
+                    recentMessages = recentMessages,
+                    isFirstTurnOnSocket = isFirstTurnOnSocket,
+                )
+            },
             callbacks = callbacks,
         )
+    }
+
+    internal fun buildCompactTurnContext(
+        userMessage: String,
+        recentMessages: List<ChatMessage>,
+        isFirstTurnOnSocket: Boolean,
+        date: java.util.Date = java.util.Date(),
+    ): String {
+        val parts = mutableListOf<String>()
+        if (isFirstTurnOnSocket || shouldInjectTurnClockContext(userMessage)) {
+            parts.add("Now: ${buildCurrentClockString(date)}")
+        }
+        val sessionCtx = com.example.data.DiyaSessionMemory.buildContextSnippet()
+        if (isFirstTurnOnSocket && sessionCtx.isNotBlank()) {
+            parts.add("Context: ${sessionCtx.take(180)}")
+        }
+        if (isFirstTurnOnSocket && recentMessages.isNotEmpty()) {
+            val recentBrief = recentMessages.takeLast(3).joinToString(" | ") { "${it.role}: ${it.text.take(100)}" }
+            if (recentBrief.isNotBlank()) parts.add("Recent: $recentBrief")
+        }
+        return if (parts.isEmpty()) "" else "[${parts.joinToString("; ")}]"
+    }
+
+    internal fun shouldInjectTurnClockContext(userMessage: String): Boolean {
+        val lower = userMessage.lowercase()
+        val keywords = listOf(
+            "time", "date", "today", "tomorrow", "yesterday", "day", "month", "year", "clock",
+            "samay", "waqt", "kitne baje", "baje", "tarikh", "tareekh", "aaj", "kal", "parso", "din",
+            "समय", "तारीख", "आज", "कल", "बजे", "दिन", "वार",
+            "समय", "मिति", "आज", "भोलि", "हिजो", "कति बज्यो",
+            "schedule", "reminder", "alarm", "subah", "shaam", "raat", "morning", "evening", "night",
+        )
+        return keywords.any { it in lower }
     }
 
     suspend fun warmUpConnections(

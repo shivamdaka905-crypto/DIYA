@@ -1075,9 +1075,9 @@ class DiyaLiveSession(
                             JSONObject()
                                 .put("disabled", false)
                                 .put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
-                                .put("endOfSpeechSensitivity", "END_SENSITIVITY_LOW")
-                                .put("prefixPaddingMs", 180)
-                                .put("silenceDurationMs", 360),
+                                .put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
+                                .put("prefixPaddingMs", 160)
+                                .put("silenceDurationMs", 320),
                         ),
                     )
                 }
