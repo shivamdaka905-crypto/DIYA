@@ -171,7 +171,7 @@ fun SmartBrowserDialog(
         if (cleanGoal.isEmpty() || isAgentRunning) return
         val wv = webViewRef ?: return
         focusManager.clearFocus()
-        viewModel.beginBrowserAgentRun("Page samajh rahi hoon…")
+        viewModel.beginBrowserAgentRun("Reading page…")
 
         scope.launch {
             val history = mutableListOf<String>()
@@ -183,7 +183,7 @@ fun SmartBrowserDialog(
                     val curTitle = evalJsAsync(wv, "(function(){return document.title||'';})();")
                     val domJson = evalJsAsync(wv, EXTRACT_DOM_JS)
 
-                    viewModel.setBrowserAgentState(true, "Step ${step + 1}: Soch rahi hoon…")
+                    viewModel.setBrowserAgentState(true, "Step ${step + 1}: Thinking…")
                     val decision = viewModel.decideBrowserAgentStep(
                         goal = cleanGoal,
                         url = curUrl,
@@ -251,7 +251,7 @@ fun SmartBrowserDialog(
                             return@launch
                         }
                         else -> {
-                            viewModel.setBrowserSummaryFromAgent(reason.ifBlank { "Kaam poora nahi ho paaya." }, speakResult = false)
+                            viewModel.setBrowserSummaryFromAgent(reason.ifBlank { "Could not complete the task." }, speakResult = false)
                             viewModel.setBrowserAgentState(false, null)
                             return@launch
                         }
@@ -300,7 +300,7 @@ fun SmartBrowserDialog(
                         value = addressText,
                         onValueChange = { addressText = it },
                         singleLine = true,
-                        placeholder = { Text("URL ya Google search…", style = MaterialTheme.typography.bodySmall, color = DiyaTextTertiary) },
+                        placeholder = { Text("URL or Google search…", style = MaterialTheme.typography.bodySmall, color = DiyaTextTertiary) },
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = DiyaTextPrimary),
                         shape = RoundedCornerShape(DiyaTokens.InputRadius),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -490,7 +490,7 @@ fun SmartBrowserDialog(
                         modifier = Modifier
                             .height(48.dp)
                             .clickable(enabled = !isSummarizing && !isAgentRunning) {
-                                extractAndSummarize("Is webpage ka crisp summary aur main points batao", speakResult = true)
+                                extractAndSummarize("Summarize this webpage with the key points", speakResult = true)
                             }
                             .testTag("browser_ai_read_btn"),
                     ) {
@@ -509,7 +509,7 @@ fun SmartBrowserDialog(
                         singleLine = true,
                         placeholder = {
                             Text(
-                                "Search karo, type karo, click karo…",
+                                "Ask to search, type, or click…",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DiyaTextTertiary,
                                 maxLines = 1,

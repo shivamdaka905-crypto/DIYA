@@ -65,7 +65,7 @@ class DiyaScreenRecordService : Service() {
         val notif = NotificationCompat.Builder(this, CHANNEL_REC_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("Diya Screen Recording Active")
-            .setContentText("Screen record ho rahi hai — band karne ke liye tap karein")
+            .setContentText("Recording screen — tap to open or stop")
             .setOngoing(true)
             .setContentIntent(openIntent)
             .addAction(0, "Stop Recording", stopIntent)
@@ -177,10 +177,10 @@ class DiyaScreenRecordService : Service() {
             mediaRecorder = recorder
             recorder.start()
             _isRecording.value = true
-            _lastRecordingNote.value = "Screen recording chalu ho gayi hai!"
+            _lastRecordingNote.value = "Screen recording started!"
         } catch (e: Exception) {
             Log.e(TAG, "Screen recording start failed", e)
-            _lastRecordingNote.value = "Screen recording shuru nahi ho paayi: ${e.localizedMessage}"
+            _lastRecordingNote.value = "Could not start screen recording: ${e.localizedMessage}"
             cleanupMedia()
             stopSelf()
         }
@@ -190,7 +190,7 @@ class DiyaScreenRecordService : Service() {
         runCatching { mediaRecorder?.stop() }
         cleanupMedia()
         _isRecording.value = false
-        _lastRecordingNote.value = "Screen recording Movies/Diya Gallery me save ho gayi!"
+        _lastRecordingNote.value = "Screen recording saved to Movies/Diya in Gallery!"
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

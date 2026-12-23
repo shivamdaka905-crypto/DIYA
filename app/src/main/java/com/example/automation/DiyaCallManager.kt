@@ -230,7 +230,7 @@ object DiyaCallManager {
             answered = DiyaAccessibilityService.instance?.answerIncomingCallOnScreen() == true
             if (!answered) {
                 DiyaAccessibilityService.scheduleIncomingCallAutoAnswer(timeoutMs = 12_000L)
-                return "Screen monitor active — incoming call uthane ki koshish jaari hai!"
+                return "Screen monitor active — trying to answer the incoming call."
             }
         }
 
@@ -247,22 +247,24 @@ object DiyaCallManager {
                 )
             }
             return if (turnOnSpeaker) {
-                "$label ka call utha liya aur speaker ON kar diya!"
+                "Answered call from $label and turned speaker ON!"
             } else {
-                "$label ka call utha liya!"
+                "Answered call from $label!"
             }
         }
 
         return if (!hasAnswerPermission(appCtx)) {
-            "Call uthane ke liye Settings me 'Answer / Cut Call' ya Accessibility permission allow karein."
+            "Allow 'Answer / End Call' or Accessibility permission in Settings to answer calls."
         } else {
-            "Abhi koi incoming call ring nahi ho rahi hai (ya WhatsApp call ke liye Accessibility ON karein)."
+            "No incoming call is ringing right now (enable Accessibility for WhatsApp calls)."
         }
     }
 
     fun wasLastAnswerSuccessful(resultMessage: String): Boolean =
         resultMessage.contains("utha liya", ignoreCase = true) ||
-            resultMessage.contains("koshish jaari", ignoreCase = true)
+            resultMessage.contains("koshish jaari", ignoreCase = true) ||
+            resultMessage.contains("answered call", ignoreCase = true) ||
+            resultMessage.contains("trying to answer", ignoreCase = true)
 
     @Suppress("DEPRECATION")
     fun endOrRejectCall(context: Context): String {
@@ -292,17 +294,17 @@ object DiyaCallManager {
         if (ended || snapBefore.isVoip || !cellularStillActive) {
             clearCallState()
             return if (ended || snapBefore.phase != CallPhase.IDLE) {
-                "Call kaat diya!"
+                "Call ended!"
             } else {
-                "Abhi koi active call nahi chal rahi hai."
+                "No active call right now."
             }
         }
 
         return if (!hasAnswerPermission(appCtx)) {
-            "Call kaatne ke liye Settings me 'Answer / Cut Call' permission allow karein."
+            "Allow 'Answer / End Call' permission in Settings to end calls."
         } else {
             clearCallState()
-            "Call cut nahi ho paayi — call bar hata di gayi."
+            "Could not end the call — call bar cleared."
         }
     }
 
@@ -386,9 +388,9 @@ object DiyaCallManager {
             }
             am.isSpeakerphoneOn = enabled
             _callState.value = _callState.value.copy(isSpeakerOn = enabled, updatedAtMs = System.currentTimeMillis())
-            if (enabled) "Speakerphone ON kar diya!" else "Speakerphone OFF kar diya!"
+            if (enabled) "Speakerphone ON!" else "Speakerphone OFF!"
         }.getOrElse {
-            "Speakerphone toggle nahi ho paaya."
+            "Could not toggle speakerphone."
         }
     }
 
@@ -398,9 +400,9 @@ object DiyaCallManager {
             val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             am.isMicrophoneMute = muted
             _callState.value = _callState.value.copy(isMuted = muted, updatedAtMs = System.currentTimeMillis())
-            if (muted) "Call mic mute kar diya!" else "Call mic unmute kar diya!"
+            if (muted) "Call mic muted!" else "Call mic unmuted!"
         }.getOrElse {
-            "Mic mute toggle nahi ho paaya."
+            "Could not toggle mic mute."
         }
     }
 

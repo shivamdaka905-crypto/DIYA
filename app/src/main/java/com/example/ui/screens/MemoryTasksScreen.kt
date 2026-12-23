@@ -129,15 +129,15 @@ fun MemoryTasksScreen(viewModel: DiyaViewModel) {
                         .align(Alignment.CenterHorizontally),
                 ) {
                     DiyaScreenTitleBlock(
-                        title = "Yaadein & Kaam",
-                        subtitle = "${config.assistantName} jo yaad rakhti hai, reminders aur voice shortcuts",
+                        title = "Memory & Tasks",
+                        subtitle = "Saved facts, reminders, shortcuts, and rules for ${config.assistantName}",
                     )
 
                     Spacer(Modifier.height(14.dp))
                     DiyaHeroBannerCard(
                         imageRes = R.drawable.img_diya_hero_gold_1797741776172,
                         eyebrow = "Memory Vault",
-                        title = "${memories.size} Yaadein • ${reminders.size} Tasks",
+                        title = "${memories.size} Memories • ${reminders.size} Tasks",
                         subtitle = "Synced reminders, rules & shortcuts",
                     )
 
@@ -149,7 +149,7 @@ fun MemoryTasksScreen(viewModel: DiyaViewModel) {
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    listOf("Yaadein", "Reminders", "Shortcuts", "My Rules").forEachIndexed { idx, label ->
+                    listOf("Memories", "Reminders", "Shortcuts", "My Rules").forEachIndexed { idx, label ->
                         DiyaChip(
                             label = label,
                             selected = selectedTab == idx,
@@ -177,8 +177,8 @@ fun MemoryTasksScreen(viewModel: DiyaViewModel) {
                                 item {
                                     DiyaEmptyState(
                                         icon = Icons.Rounded.Psychology,
-                                        title = "Abhi koi yaad save nahi hai",
-                                        subtitle = "Diya se bolo: \"Yaad rakho meri bike ki chaabi almari me hai\" ya + dabao.",
+                                        title = "No memories saved yet",
+                                        subtitle = "Tell Diya: \"Remember my bike key is in the cabinet\" or tap +.",
                                     )
                                 }
                             } else {
@@ -233,8 +233,8 @@ fun MemoryTasksScreen(viewModel: DiyaViewModel) {
                                 item {
                                     DiyaEmptyState(
                                         icon = Icons.Rounded.Alarm,
-                                        title = "Koi reminder nahi hai",
-                                        subtitle = "Bolo \"Mujhe 15 min baad call karne ka reminder lagao\" ya + dabao.",
+                                        title = "No reminders yet",
+                                        subtitle = "Say \"Remind me to call in 15 minutes\" or tap +.",
                                     )
                                 }
                             } else {
@@ -355,8 +355,8 @@ fun MemoryTasksScreen(viewModel: DiyaViewModel) {
                                 item {
                                     DiyaEmptyState(
                                         icon = Icons.Rounded.Rule,
-                                        title = "Abhi koi personal rule nahi hai",
-                                        subtitle = "Jaise: \"Hamesha chhote jawab dena\", \"Mujhe Boss bulana\", ya Diya se bolo \"Ab se hamesha...\"",
+                                        title = "No personal rules yet",
+                                        subtitle = "Example: \"Always keep answers short\", \"Call me Boss\", or say \"From now on always...\".",
                                     )
                                 }
                             } else {
@@ -412,7 +412,7 @@ fun MemoryTasksScreen(viewModel: DiyaViewModel) {
                     onDismissRequest = { showAddDialog = false },
                     containerColor = DiyaSurface,
                     shape = RoundedCornerShape(DiyaTokens.SheetRadius),
-                    title = { Text("Nayi Yaad Jodo", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
+                    title = { Text("Add Memory", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             DiyaTextField(
@@ -455,20 +455,20 @@ fun MemoryTasksScreen(viewModel: DiyaViewModel) {
                     onDismissRequest = { showAddDialog = false },
                     containerColor = DiyaSurface,
                     shape = RoundedCornerShape(DiyaTokens.SheetRadius),
-                    title = { Text("Naya Reminder", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
+                    title = { Text("New Reminder", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             DiyaTextField(
                                 value = title,
                                 onValueChange = { title = it },
-                                label = "Kya yaad dilana hai?",
+                                label = "What should I remind you?",
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             DiyaTextField(
                                 value = mins,
                                 onValueChange = { mins = it.filter { c -> c.isDigit() } },
-                                label = "Kitne minute baad?",
+                                label = "In how many minutes?",
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -497,20 +497,20 @@ fun MemoryTasksScreen(viewModel: DiyaViewModel) {
                     onDismissRequest = { showAddDialog = false },
                     containerColor = DiyaSurface,
                     shape = RoundedCornerShape(DiyaTokens.SheetRadius),
-                    title = { Text("Naya Shortcut", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
+                    title = { Text("New Shortcut", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             DiyaTextField(
                                 value = name,
                                 onValueChange = { name = it },
-                                label = "Shortcut naam",
+                                label = "Shortcut name",
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             DiyaTextField(
                                 value = appName,
                                 onValueChange = { appName = it },
-                                label = "Kaun sa app kholna hai?",
+                                label = "App to open",
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -539,12 +539,12 @@ fun MemoryTasksScreen(viewModel: DiyaViewModel) {
                     onDismissRequest = { showAddDialog = false },
                     containerColor = DiyaSurface,
                     shape = RoundedCornerShape(DiyaTokens.SheetRadius),
-                    title = { Text("Naya Rule Jodo", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
+                    title = { Text("Add Rule", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
                     text = {
                         DiyaTextField(
                             value = rule,
                             onValueChange = { rule = it },
-                            label = "Jaise: Hamesha chhote jawab dena",
+                            label = "Example: Always keep answers short",
                             singleLine = false,
                             minLines = 2,
                             modifier = Modifier.fillMaxWidth(),
@@ -574,7 +574,7 @@ fun MemoryTasksScreen(viewModel: DiyaViewModel) {
             onDismissRequest = { macroToRun = null },
             containerColor = DiyaSurface,
             shape = RoundedCornerShape(DiyaTokens.SheetRadius),
-            title = { Text("${macro.name} chalayein", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
+            title = { Text("Run ${macro.name}", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
             text = {
                 DiyaTextField(
                     value = macroParamInput,

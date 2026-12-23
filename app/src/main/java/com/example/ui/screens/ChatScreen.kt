@@ -218,8 +218,8 @@ fun ChatScreen(viewModel: DiyaViewModel) {
                 item {
                     DiyaEmptyState(
                         icon = Icons.Rounded.AutoAwesome,
-                        title = "${config.assistantName} se kuch bhi poochho",
-                        subtitle = "Try: \"Rahul ko WhatsApp pe voice note bhej do ki main 10 min me aa raha hoon\"",
+                        title = "Ask ${config.assistantName} anything",
+                        subtitle = "Try: \"Send a WhatsApp voice note to Rahul saying I'll be there in 10 min\"",
                     )
                 }
             }
@@ -252,7 +252,7 @@ fun ChatScreen(viewModel: DiyaViewModel) {
                             )
                             Text(
                                 text = streamingPreview.ifBlank {
-                                    if (isAgentRunning) "Screen par kaam chal raha hai..." else "${config.assistantName}..."
+                                    if (isAgentRunning) "Working on your screen..." else "${config.assistantName}..."
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = DiyaTextSecondary,
@@ -308,7 +308,7 @@ fun ChatScreen(viewModel: DiyaViewModel) {
                             .clip(RoundedCornerShape(10.dp)),
                     )
                     Text(
-                        text = "Photo attached — ab sawaal likho",
+                        text = "Photo attached — ask your question",
                         style = MaterialTheme.typography.bodySmall,
                         color = DiyaTextPrimary,
                         modifier = Modifier.weight(1f),
@@ -363,7 +363,7 @@ fun ChatScreen(viewModel: DiyaViewModel) {
                 onValueChange = { input = it },
                 placeholder = {
                     Text(
-                        text = "${config.assistantName} se kuch bhi poochho…",
+                        text = "Ask ${config.assistantName} anything…",
                         style = MaterialTheme.typography.bodyMedium,
                         color = DiyaTextTertiary,
                     )

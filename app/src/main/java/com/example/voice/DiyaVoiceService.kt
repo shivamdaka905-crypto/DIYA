@@ -107,7 +107,7 @@ class DiyaForegroundService : Service() {
         val notification = NotificationCompat.Builder(this, CHANNEL_VOICE_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("Diya Always-On Assistant Active")
-            .setContentText("Screen off hone par bhi WhatsApp, timers aur commands sun rahi hai")
+            .setContentText("Listening for WhatsApp, timers, and commands even with screen off")
             .setOngoing(true)
             .setContentIntent(openIntent)
             .addAction(0, "Stop", stopIntent)
@@ -147,9 +147,9 @@ class DiyaForegroundService : Service() {
                 val callerLabel = ev.displayName.ifBlank { ev.number.ifBlank { "Unknown" } }
                 if (cfg.announceIncomingCalls && !_isSleeping.value) {
                     val announceText = if (cfg.autoAnswerCallsEnabled) {
-                        "$callerLabel ka call aa raha hai. Main ${cfg.autoAnswerDelaySec} second me khud utha lungi."
+                        "Incoming call from $callerLabel. I will auto-answer in ${cfg.autoAnswerDelaySec} seconds."
                     } else {
-                        "$callerLabel ka call aa raha hai. Kya utha loon ya kaat doon?"
+                        "Incoming call from $callerLabel. Should I answer or decline?"
                     }
                     DiyaAssistantHelper.wakeScreenBriefly(applicationContext, 6_000L)
                     engineHub.playSfx(R.raw.sfx_msg_pop)
@@ -173,7 +173,7 @@ class DiyaForegroundService : Service() {
                         com.example.automation.DiyaCallManager.markAutoAnswered()
                         delay(800L)
                         val greeting = cfg.autoAnswerGreeting.ifBlank {
-                            "Namaste! Abhi ye busy hain, main Diya bol rahi hoon — bataiye kya zaroori baat hai?"
+                            "Hello! They are busy right now. This is Diya speaking — how can I help you?"
                         }
                         engineHub.speak(
                             text = greeting,
@@ -245,11 +245,11 @@ class DiyaForegroundService : Service() {
                     return@collect
                 }
                 val spokenText = if (DiyaWakeSleepHelper.isOtpMessage(notif.text)) {
-                    "${notif.appName} se ${notif.title} ka OTP message aaya hai. Suraksha ke liye screen par dekhein."
+                    "OTP message from ${notif.title} on ${notif.appName}. Check your screen for security."
                 } else if (notif.canReply) {
-                    "${notif.appName} se ${notif.title} ka message aaya hai: ${notif.text}. Kya reply bhejun?"
+                    "Message from ${notif.title} on ${notif.appName}: ${notif.text}. Should I reply?"
                 } else {
-                    "${notif.appName} se ${notif.title}: ${notif.text}"
+                    "${notif.appName} from ${notif.title}: ${notif.text}"
                 }
                 if (notif.canReply) {
                     bgPendingReply = notif
@@ -339,13 +339,13 @@ class DiyaForegroundService : Service() {
                         com.example.automation.DiyaGlowOverlayManager.showFromService(
                             context = applicationContext,
                             mode = com.example.automation.DiyaGlowMode.LISTENING,
-                            statusText = "${cfg.assistantName} sun rahi hai...",
+                            statusText = "${cfg.assistantName} is listening...",
                             autoHideMs = 0L,
                         )
                         engineHub.playSfx(R.raw.sfx_turn_ping)
                         val cmdAfterWake = DiyaWakeSleepHelper.stripWakePrefix(transcript, cfg.assistantName)
                         if (cmdAfterWake.isBlank()) {
-                            val wakeMsg = "Haan ${cfg.userDisplayName}, bolo!"
+                            val wakeMsg = "Yes ${cfg.userDisplayName}, I'm listening!"
                             lastBgSpokenReply = wakeMsg
                             com.example.automation.DiyaGlowOverlayManager.updateStatus(
                                 com.example.automation.DiyaGlowMode.SPEAKING,
@@ -373,7 +373,7 @@ class DiyaForegroundService : Service() {
                         plan.actionType == "GO_TO_SLEEP"
                     ) {
                         val bye = plan.reply.ifBlank {
-                            "Theek hai ${cfg.userDisplayName}, main ja rahi hoon. Jab zaroorat ho bas Hey ${cfg.assistantName} bol dena!"
+                            "Okay ${cfg.userDisplayName}, going to standby. Just say Hey ${cfg.assistantName} whenever you need me!"
                         }
                         lastBgSpokenReply = bye
                         _isSleeping.value = true
@@ -402,7 +402,7 @@ class DiyaForegroundService : Service() {
                                 reply = if (uiNavCmd.steps.size == 1) {
                                     if (uiNavCmd.steps.first() == "UP") "Up!" else "Down!"
                                 } else {
-                                    "Scroll kar diya!"
+                                    "Scrolled!"
                                 },
                             )
                             is DiyaWakeSleepHelper.UiNavCommand.ClickTarget -> plan.copy(
@@ -421,14 +421,14 @@ class DiyaForegroundService : Service() {
                         callAction != null -> plan.copy(
                             actionType = callAction,
                             reply = when (callAction) {
-                                "ANSWER_CALL" -> "Call utha rahi hoon!"
-                                "END_CALL" -> "Call kaat rahi hoon!"
+                                "ANSWER_CALL" -> "Answering the call!"
+                                "END_CALL" -> "Ending the call!"
                                 "CALL_SPEAKER_ON" -> "Speakerphone ON!"
                                 "CALL_SPEAKER_OFF" -> "Speakerphone OFF!"
-                                "CALL_MUTE" -> "Mic mute!"
-                                "CALL_UNMUTE" -> "Mic unmute!"
-                                "ENABLE_AUTO_ANSWER" -> "Auto-Answer ON kar diya!"
-                                "DISABLE_AUTO_ANSWER" -> "Auto-Answer band kar diya!"
+                                "CALL_MUTE" -> "Mic muted!"
+                                "CALL_UNMUTE" -> "Mic unmuted!"
+                                "ENABLE_AUTO_ANSWER" -> "Auto-Answer turned ON!"
+                                "DISABLE_AUTO_ANSWER" -> "Auto-Answer turned OFF!"
                                 else -> plan.reply
                             },
                         )
@@ -439,7 +439,7 @@ class DiyaForegroundService : Service() {
                             )
                             if (resolvedTarget.isBlank()) {
                                 plan.copy(
-                                    reply = "Kisko '${compoundMsgCall.messageBody}' bhej kar call lagani hai?",
+                                    reply = "Who should I send '${compoundMsgCall.messageBody}' to and call?",
                                     actionType = "NONE",
                                 )
                             } else {
@@ -466,7 +466,7 @@ class DiyaForegroundService : Service() {
                                     ) {}
                                 }
                                 plan.copy(
-                                    reply = "$resolvedTarget ko '${compoundMsgCall.messageBody}' bhej rahi hoon aur call bhi laga rahi hoon!",
+                                    reply = "Sending '${compoundMsgCall.messageBody}' to $resolvedTarget and calling now!",
                                     actionType = "NONE",
                                 )
                             }
@@ -478,7 +478,7 @@ class DiyaForegroundService : Service() {
                                 else -> com.example.data.DiyaSessionMemory.resolveContact(emailCmd.recipient)
                             }
                             plan.copy(
-                                reply = "$resolvedRecipient ko email likh kar send kar rahi hoon!",
+                                reply = "Writing and sending email to $resolvedRecipient!",
                                 actionType = "SEND_EMAIL",
                                 actionTarget = resolvedRecipient,
                                 actionValue = "${emailCmd.subject.ifBlank { "Message from Diya" }}|${emailCmd.body}",
@@ -493,7 +493,7 @@ class DiyaForegroundService : Service() {
                                 shouldDownload = appPromptTask.shouldDownload,
                             )
                             plan.copy(
-                                reply = "${appPromptTask.appName} khol kar '${appPromptTask.prompt}' bhej rahi hoon!",
+                                reply = "Opening ${appPromptTask.appName} and sending '${appPromptTask.prompt}'!",
                                 actionType = "OPEN_APP",
                                 actionTarget = appPromptTask.appName,
                                 actionValue = appPromptTask.prompt,
@@ -510,7 +510,7 @@ class DiyaForegroundService : Service() {
                                 if (target.isNotBlank()) com.example.data.DiyaSessionMemory.recordContact(target)
                                 com.example.data.DiyaSessionMemory.recordMessage(body)
                                 plan.copy(
-                                    reply = "$target ko WhatsApp message bhej rahi hoon: $body",
+                                    reply = "Sending WhatsApp message to $target: $body",
                                     actionType = "WHATSAPP_SEND_MESSAGE",
                                     actionTarget = target,
                                     actionValue = body,
@@ -530,13 +530,13 @@ class DiyaForegroundService : Service() {
                                     }
                                     if (resolvedTarget.isBlank()) {
                                         plan.copy(
-                                            reply = if (callParsed.isWhatsApp) "WhatsApp par kisko call lagani hai?" else "Kisko call lagani hai? Naam ya number bolo.",
+                                            reply = if (callParsed.isWhatsApp) "Who should I call on WhatsApp?" else "Who should I call? Say a name or number.",
                                             actionType = "NONE",
                                         )
                                     } else {
                                         com.example.data.DiyaSessionMemory.recordContact(resolvedTarget)
                                         plan.copy(
-                                            reply = if (callParsed.isWhatsApp) "$resolvedTarget ko WhatsApp call laga rahi hoon!" else "$resolvedTarget ko call laga rahi hoon!",
+                                            reply = if (callParsed.isWhatsApp) "Calling $resolvedTarget on WhatsApp!" else "Calling $resolvedTarget!",
                                             actionType = if (callParsed.isWhatsApp) "WHATSAPP_CALL" else "DIAL_NUMBER",
                                             actionTarget = if (callParsed.isVideo) "video $resolvedTarget" else resolvedTarget,
                                             actionValue = "",
@@ -544,7 +544,7 @@ class DiyaForegroundService : Service() {
                                     }
                                 } else if (DiyaAiEngine.shouldForceAutonomousTask(transcript, plan)) {
                                     plan.copy(
-                                        reply = "Abhi kar rahi hoon!",
+                                        reply = "Doing it right now!",
                                         actionType = "AUTONOMOUS_PHONE_TASK",
                                         actionValue = transcript,
                                     )
@@ -563,7 +563,7 @@ class DiyaForegroundService : Service() {
                     if (pendingFresh && pendingNotif != null && safePlan.actionType == "NONE" && !isCommand) {
                         if (DiyaWakeSleepHelper.isSkipReplyPhrase(transcript)) {
                             bgPendingReply = null
-                            val skipMsg = "Theek hai, reply nahi bheja."
+                            val skipMsg = "Okay, reply skipped."
                             lastBgSpokenReply = skipMsg
                             engineHub.speak(skipMsg, cfg.personaVoice, TtsEngineMode.safeFrom(cfg.ttsEngine), cfg.preferredLanguage)
                             continue
@@ -573,7 +573,7 @@ class DiyaForegroundService : Service() {
                         val sent = DiyaNotificationListener.replyToNotification(applicationContext, pendingNotif.key, replyBody)
                         if (sent) {
                             bgPendingReply = null
-                            val okMsg = "${pendingNotif.title} ko reply bhej diya: $replyBody"
+                            val okMsg = "Replied to ${pendingNotif.title}: $replyBody"
                             lastBgSpokenReply = okMsg
                             localPrefs.appendLocalMessage("USER", transcript, "Screen-Off Reply", null)
                             localPrefs.appendLocalMessage("ASSISTANT", okMsg, "Notification Reply", "Sent to ${pendingNotif.title}")
@@ -593,7 +593,7 @@ class DiyaForegroundService : Service() {
                         com.example.automation.DiyaGlowOverlayManager.setPinnedTask(true)
                         com.example.automation.DiyaGlowOverlayManager.updateStatus(
                             com.example.automation.DiyaGlowMode.WORKING,
-                            safePlan.reply.ifBlank { "Kaam kar rahi hoon..." }.take(56),
+                            safePlan.reply.ifBlank { "Working on it..." }.take(56),
                         )
                     }
                     val note = executeBackgroundPlan(safePlan, cfg)
@@ -603,13 +603,13 @@ class DiyaForegroundService : Service() {
                     val finalReply = if (
                         safePlan.actionType in listOf("DIAL_NUMBER", "WHATSAPP_CALL") &&
                         note != null &&
-                        ("nahi mila" in note || "permission" in note || "Kis contact" in note || "kisko call" in note.lowercase())
+                        ("nahi mila" in note || "not found" in note.lowercase() || "permission" in note.lowercase() || "Kis contact" in note || "which contact" in note.lowercase() || "kisko call" in note.lowercase() || "who should i call" in note.lowercase())
                     ) {
                         note
                     } else if (isActionPlan && safePlan.reply.length > 68) {
-                        safePlan.reply.take(64).substringBefore(".").ifBlank { "Abhi kar rahi hoon!" }
+                        safePlan.reply.take(64).substringBefore(".").ifBlank { "Doing it right now!" }
                     } else {
-                        safePlan.reply.ifBlank { note ?: "Ho gaya!" }
+                        safePlan.reply.ifBlank { note ?: "Done!" }
                     }
                     lastBgSpokenReply = finalReply
                     serviceScope.launch(Dispatchers.IO) {
@@ -685,13 +685,13 @@ class DiyaForegroundService : Service() {
                     putExtra(DiyaAssistantHelper.EXTRA_AUTO_WEB_STACK, plan.actionTarget.ifBlank { "REACT" })
                 }
                 runCatching { startActivity(intent) }
-                "Website Studio khol kar website bana rahi hoon..."
+                "Opening Website Studio to build your website..."
             }
             "ADD_RULE" -> {
                 val r = plan.ruleText.ifBlank { plan.actionValue }.trim()
                 if (r.isNotBlank()) {
                     localPrefs.addCustomRule(r)
-                    "Naya rule save ho gaya: $r"
+                    "New rule saved: $r"
                 } else null
             }
             "ENABLE_AUTO_ANSWER" -> {
@@ -710,9 +710,9 @@ class DiyaForegroundService : Service() {
                     DiyaNotificationListener.replyToNotification(applicationContext, target.key, body)
                 ) {
                     bgPendingReply = null
-                    "${target.title} ko reply bhej diya: $body"
+                    "Replied to ${target.title}: $body"
                 } else {
-                    "Abhi koi replyable message nahi mila."
+                    "No replyable message found right now."
                 }
             }
             "PHONE_UI_ACTION" -> {
@@ -720,7 +720,7 @@ class DiyaForegroundService : Service() {
                     "scroll_seq" -> {
                         val steps = plan.actionValue.split(",").filter { it.isNotBlank() }
                         com.example.automation.DiyaAccessibilityService.instance?.executeScrollSequence(steps)
-                            ?: "Scroll ke liye Accessibility Service ON karein."
+                            ?: "Enable Accessibility Service in Settings to scroll."
                     }
                     "tap", "click" -> actionExecutor.smartTapOnScreen(plan.actionValue, cfg, aiEngine)
                     else -> actionExecutor.executePhoneUiAction(plan.actionTarget, plan.actionValue)
@@ -853,8 +853,8 @@ class ReminderReceiver : BroadcastReceiver() {
         DiyaForegroundService.ensureChannel(context)
         DiyaAssistantHelper.wakeScreenBriefly(context, 6_000L)
         val isWakeup = intent.action == ACTION_DAILY_WAKEUP
-        val title = intent.getStringExtra(EXTRA_TITLE) ?: if (isWakeup) "Subah 6:00 AM • Diya Morning Briefing" else "Diya Reminder"
-        val notes = intent.getStringExtra(EXTRA_NOTES) ?: if (isWakeup) "Uth jao Boss! Diya tumhara custom analysis sunane ke liye ready hai." else "Scheduled reminder from Diya"
+        val title = intent.getStringExtra(EXTRA_TITLE) ?: if (isWakeup) "6:00 AM • Diya Morning Briefing" else "Diya Reminder"
+        val notes = intent.getStringExtra(EXTRA_NOTES) ?: if (isWakeup) "Good morning! Diya is ready with your custom briefing." else "Scheduled reminder from Diya"
         val id = intent.getIntExtra(EXTRA_ID, if (isWakeup) WAKEUP_REQ_CODE else (System.currentTimeMillis() % 100000).toInt())
 
         val launchIntent = Intent(context, MainActivity::class.java).apply {
@@ -957,7 +957,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 reminderId = "alarm_${hour}_$minute",
                 title = "Alarm • $cleanLabel",
                 dueAtMillis = cal.timeInMillis,
-                notes = "%02d:%02d ka alarm baj gaya hai!".format(hour, minute),
+                notes = "%02d:%02d alarm is ringing!".format(hour, minute),
             )
         }
 
@@ -975,7 +975,7 @@ class ReminderReceiver : BroadcastReceiver() {
             val intent = Intent(context, ReminderReceiver::class.java).apply {
                 action = ACTION_DAILY_WAKEUP
                 putExtra(EXTRA_TITLE, "Good Morning! %02d:%02d Diya Wake-Up".format(hour, minute))
-                putExtra(EXTRA_NOTES, "Uth jao! Diya aapka aaj ka custom prompt analysis kar rahi hai.")
+                putExtra(EXTRA_NOTES, "Good morning! Diya is running your custom morning briefing.")
                 putExtra(EXTRA_ID, WAKEUP_REQ_CODE)
                 putExtra(EXTRA_WAKEUP_HOUR, hour)
                 putExtra(EXTRA_WAKEUP_MINUTE, minute)

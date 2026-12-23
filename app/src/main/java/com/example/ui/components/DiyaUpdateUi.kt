@@ -74,9 +74,9 @@ fun DiyaUpdateBanner(
     ) {
         val (title, subtitle, actionLabel) = when (status) {
             is UpdateStatus.Available -> Triple(
-                "Naya Update Ready • v${status.info.versionName}",
+                "New Update Ready • v${status.info.versionName}",
                 status.info.changelog.lineSequence().firstOrNull()?.take(60)
-                    ?: "Tap karke direct download aur install karo",
+                    ?: "Tap to download and install directly",
                 "Update",
             )
             is UpdateStatus.Downloading -> {
@@ -89,12 +89,12 @@ fun DiyaUpdateBanner(
             }
             is UpdateStatus.ReadyToInstall -> Triple(
                 "Update Ready • v${status.info.versionName}",
-                "Download complete — install karne ke liye tap karo",
+                "Download complete — tap to install",
                 "Install",
             )
             is UpdateStatus.NeedsInstallPermission -> Triple(
-                "Permission Chahiye • v${status.info.versionName}",
-                "Install allow karne ke liye yahan tap karo",
+                "Permission Required • v${status.info.versionName}",
+                "Tap here to allow app installs",
                 "Allow",
             )
             else -> Triple("", "", "")
@@ -216,12 +216,12 @@ fun DiyaAppUpdateDialog(
         title = {
             Text(
                 text = when (status) {
-                    is UpdateStatus.Checking -> "Update Check Ho Raha Hai…"
-                    is UpdateStatus.Available -> "Naya Update v${status.info.versionName}"
-                    is UpdateStatus.Downloading -> "Download Ho Raha Hai…"
-                    is UpdateStatus.ReadyToInstall -> "Update Install Ready!"
-                    is UpdateStatus.NeedsInstallPermission -> "Install Permission Allow Karo"
-                    is UpdateStatus.UpToDate -> "App Updated Hai!"
+                    is UpdateStatus.Checking -> "Checking for Updates…"
+                    is UpdateStatus.Available -> "New Update v${status.info.versionName}"
+                    is UpdateStatus.Downloading -> "Downloading Update…"
+                    is UpdateStatus.ReadyToInstall -> "Ready to Install!"
+                    is UpdateStatus.NeedsInstallPermission -> "Allow Install Permission"
+                    is UpdateStatus.UpToDate -> "You're Up to Date!"
                     is UpdateStatus.Error -> "Update Error"
                     UpdateStatus.Idle -> "Diya App Update"
                 },
@@ -248,7 +248,7 @@ fun DiyaAppUpdateDialog(
                                 strokeWidth = 2.5.dp,
                             )
                             Text(
-                                text = "Latest release server se check ki ja rahi hai…",
+                                text = "Checking the latest release from the server…",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = DiyaTextSecondary,
                             )
@@ -263,7 +263,7 @@ fun DiyaAppUpdateDialog(
                         )
                         if (status.info.changelog.isNotBlank()) {
                             Text(
-                                text = "Kya naya hai:",
+                                text = "What's new:",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                 color = DiyaTextPrimary,
                             )
@@ -274,7 +274,7 @@ fun DiyaAppUpdateDialog(
                             )
                         } else {
                             Text(
-                                text = "Update dabate hi naya version khud download ho jayega aur installer open ho jayega (Android me bas ek baar Install/Update confirm karna hoga). Tumhari chats, yaadein aur API key safe rahengi.",
+                                text = "Tap Update to download the new version and launch the installer. Your chats, memories, and API keys stay safe.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DiyaTextSecondary,
                             )
@@ -284,7 +284,7 @@ fun DiyaAppUpdateDialog(
                     is UpdateStatus.Downloading -> {
                         val pctText = if (status.progress >= 0f) "${(status.progress * 100).toInt()}%" else ""
                         Text(
-                            text = "v${status.info.versionName} download ho raha hai $pctText",
+                            text = "Downloading v${status.info.versionName} $pctText",
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = DiyaTextPrimary,
                         )
@@ -315,7 +315,7 @@ fun DiyaAppUpdateDialog(
 
                     is UpdateStatus.ReadyToInstall -> {
                         Text(
-                            text = "v${status.info.versionName} download ho chuka hai! Ab 'Install Now' dabao — Android installer khul jayega aur purana data safe rahega.",
+                            text = "v${status.info.versionName} is downloaded! Tap 'Install Now' to open the Android installer. Your data stays safe.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = DiyaTextSecondary,
                         )
@@ -323,7 +323,7 @@ fun DiyaAppUpdateDialog(
 
                     is UpdateStatus.NeedsInstallPermission -> {
                         Text(
-                            text = "App ke andar se direct update install karne ke liye ek baar 'Install unknown apps' me Diya ko ON kar do. Wapas aate hi installer khud khul jayega!",
+                            text = "Allow Diya in 'Install unknown apps' once to install updates directly inside the app. The installer will open automatically when you return.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = DiyaTextSecondary,
                         )
@@ -331,7 +331,7 @@ fun DiyaAppUpdateDialog(
 
                     is UpdateStatus.UpToDate -> {
                         Text(
-                            text = "Abhi v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) latest version hai.",
+                            text = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) is the latest version.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = DiyaTextSecondary,
                         )
@@ -390,7 +390,7 @@ fun DiyaAppUpdateDialog(
                 }
                 else -> {
                     DiyaPrimaryButton(
-                        text = "Theek hai",
+                        text = "OK",
                         onClick = onDismiss,
                     )
                 }
@@ -406,7 +406,7 @@ fun DiyaAppUpdateDialog(
                 }
             } else if (status is UpdateStatus.Available || status is UpdateStatus.NeedsInstallPermission || status is UpdateStatus.ReadyToInstall || status is UpdateStatus.Error) {
                 TextButton(onClick = onDismiss) {
-                    Text("Baad me", color = DiyaTextSecondary)
+                    Text("Later", color = DiyaTextSecondary)
                 }
             }
         },

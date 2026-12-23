@@ -937,7 +937,7 @@ class DiyaAuditVerificationTest {
         assertFalse(com.example.update.DiyaAppUpdater.shouldAutoShowUpdateDialog(41, 41, 0, forceUpdate = true))
         assertTrue(com.example.update.DiyaAppUpdater.shouldAutoShowUpdateDialog(42, 41, 42, forceUpdate = true))
 
-        // 7) Built-in default GitHub repo fallback & override
+        // 7) Built-in default GitHub repo fallback & override + rate-limit-free CDN manifest URL
         assertEquals(
             "shivamdaka905-crypto/DIYA",
             com.example.update.DiyaAppUpdater.effectiveUpdateSource(""),
@@ -945,6 +945,14 @@ class DiyaAuditVerificationTest {
         assertEquals(
             "other/repo",
             com.example.update.DiyaAppUpdater.effectiveUpdateSource("  other/repo  "),
+        )
+        assertEquals(
+            "https://github.com/shivamdaka905-crypto/DIYA/releases/latest/download/update.json",
+            com.example.update.DiyaAppUpdater.resolveGitHubManifestUrl("shivamdaka905-crypto/DIYA"),
+        )
+        assertEquals(
+            "https://github.com/shivamdaka905-crypto/DIYA/releases/latest/download/update.json",
+            com.example.update.DiyaAppUpdater.resolveGitHubManifestUrl("https://github.com/shivamdaka905-crypto/DIYA"),
         )
         println("AUDIT_APP_UPDATER_OK")
     }

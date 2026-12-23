@@ -73,7 +73,7 @@ class DiyaActionExecutor(
             "OPEN_APP" -> if (openAppByName(plan.actionTarget)) {
                 "Opened ${plan.actionTarget}"
             } else {
-                "'${plan.actionTarget}' app is phone par nahi mila."
+                "'${plan.actionTarget}' app was not found on this phone."
             }
             "SEARCH_YOUTUBE" -> searchYouTube(plan.actionTarget)
             "OPEN_URL" -> {
@@ -86,13 +86,13 @@ class DiyaActionExecutor(
                     "https://www.google.com/search?q=${Uri.encode(raw)}"
                 }
                 onOpenInAppBrowser(url)
-                "Diya Browser me khol diya: $url"
+                "Opened in Diya Browser: $url"
             }
             "SET_TIMER" -> setTimer(parseTimerSeconds(plan.actionValue.ifBlank { plan.actionTarget }), plan.actionTarget)
             "SET_ALARM" -> setAlarm(plan.actionTarget.ifBlank { plan.actionValue }, plan.actionValue)
-            "VOLUME_UP" -> adjustVolume(AudioManager.ADJUST_RAISE, "Volume badha diya")
-            "VOLUME_DOWN" -> adjustVolume(AudioManager.ADJUST_LOWER, "Volume kam kar diya")
-            "VOLUME_MUTE" -> adjustVolume(AudioManager.ADJUST_MUTE, "Audio mute kar diya")
+            "VOLUME_UP" -> adjustVolume(AudioManager.ADJUST_RAISE, "Volume increased")
+            "VOLUME_DOWN" -> adjustVolume(AudioManager.ADJUST_LOWER, "Volume decreased")
+            "VOLUME_MUTE" -> adjustVolume(AudioManager.ADJUST_MUTE, "Audio muted")
             "VOLUME_MAX" -> setMaxVolume()
             "SET_RINGER_MODE" -> setRingerMode(plan.actionTarget.ifBlank { plan.actionValue })
             "OPEN_CAMERA" -> openCamera()
@@ -100,12 +100,12 @@ class DiyaActionExecutor(
             "OPEN_CALENDAR" -> openCalendar()
             "OPEN_WIFI_SETTINGS" -> openWifiSettings()
             "OPEN_BLUETOOTH_SETTINGS" -> openBluetoothSettings()
-            "OPEN_DISPLAY_SETTINGS" -> openSettingsScreen(Settings.ACTION_DISPLAY_SETTINGS, "Display & Brightness settings khol di")
-            "OPEN_SOUND_SETTINGS" -> openSettingsScreen(Settings.ACTION_SOUND_SETTINGS, "Sound settings khol di")
-            "OPEN_BATTERY_SETTINGS" -> openSettingsScreen(Intent.ACTION_POWER_USAGE_SUMMARY, "Battery settings khol di")
-            "OPEN_LOCATION_SETTINGS" -> openSettingsScreen(Settings.ACTION_LOCATION_SOURCE_SETTINGS, "Location GPS settings khol di")
+            "OPEN_DISPLAY_SETTINGS" -> openSettingsScreen(Settings.ACTION_DISPLAY_SETTINGS, "Opened Display & Brightness settings")
+            "OPEN_SOUND_SETTINGS" -> openSettingsScreen(Settings.ACTION_SOUND_SETTINGS, "Opened Sound settings")
+            "OPEN_BATTERY_SETTINGS" -> openSettingsScreen(Intent.ACTION_POWER_USAGE_SUMMARY, "Opened Battery settings")
+            "OPEN_LOCATION_SETTINGS" -> openSettingsScreen(Settings.ACTION_LOCATION_SOURCE_SETTINGS, "Opened Location GPS settings")
             "OPEN_HOTSPOT_SETTINGS" -> openHotspotSettings()
-            "OPEN_AIRPLANE_SETTINGS" -> openSettingsScreen(Settings.ACTION_AIRPLANE_MODE_SETTINGS, "Airplane mode settings khol di")
+            "OPEN_AIRPLANE_SETTINGS" -> openSettingsScreen(Settings.ACTION_AIRPLANE_MODE_SETTINGS, "Opened Airplane mode settings")
             "NAVIGATE_MAPS" -> openMapsNavigation(plan.actionTarget.ifBlank { plan.actionValue })
             "SEND_EMAIL" -> composeEmail(plan.actionTarget, plan.actionValue)
             "COPY_CLIPBOARD" -> copyToClipboard(plan.actionValue.ifBlank { plan.actionTarget })
@@ -125,11 +125,11 @@ class DiyaActionExecutor(
                 composeSms(resolvePhoneNumber(cleaned) ?: cleaned, plan.actionValue)
             }
             "READ_SCREEN" -> DiyaAccessibilityService.instance?.readScreenText()
-                ?: "Screen padhne ke liye Settings me Accessibility chalu karo."
+                ?: "Enable Accessibility in Settings to read the screen."
             "READ_NOTIFICATIONS" -> DiyaNotificationListener.summarizeLatest()
             "STOP_SCREEN_RECORDING" -> {
                 DiyaScreenRecordService.stop(appContext)
-                "Screen recording band kar di aur Gallery me save ho rahi hai."
+                "Screen recording stopped and saving to Gallery."
             }
             "PHONE_UI_ACTION" -> executePhoneUiAction(plan.actionTarget, plan.actionValue)
             else -> null
@@ -138,39 +138,39 @@ class DiyaActionExecutor(
 
     fun executePhoneUiAction(command: String, targetOrText: String): String {
         val svc = DiyaAccessibilityService.instance
-            ?: return "Phone chalane ke liye Settings me Diya Accessibility Service ON karein."
+            ?: return "Enable Diya Accessibility Service in Settings for phone control."
         val cmd = command.trim().lowercase()
         return when (cmd) {
-            "tap", "click" -> if (svc.tapByText(targetOrText)) "Tapped '$targetOrText'" else "'$targetOrText' screen par nahi mila."
-            "type", "input" -> if (svc.typeTextIntoFocused(targetOrText)) "Typed '$targetOrText'" else "Koi text box nahi mila."
+            "tap", "click" -> if (svc.tapByText(targetOrText)) "Tapped '$targetOrText'" else "'$targetOrText' was not found on screen."
+            "type", "input" -> if (svc.typeTextIntoFocused(targetOrText)) "Typed '$targetOrText'" else "No text box found."
             "scroll_down", "scroll", "down" -> {
                 svc.scrollForward()
-                "Neeche scroll kar diya"
+                "Scrolled down"
             }
             "scroll_up", "up" -> {
                 svc.scrollBackward()
-                "Upar scroll kar diya"
+                "Scrolled up"
             }
             "back" -> {
                 svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
-                "Back kar diya"
+                "Went back"
             }
             "home" -> {
                 svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
-                "Home screen par aa gaye"
+                "Opened home screen"
             }
             "recents" -> {
                 svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS)
-                "Recent apps khol diye"
+                "Opened recent apps"
             }
             "notifications" -> {
                 svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
-                "Notification panel khol diya"
+                "Opened notification panel"
             }
             else -> if (targetOrText.isNotBlank() && svc.tapByText(targetOrText)) {
                 "Tapped '$targetOrText'"
             } else {
-                "UI action '$command' samajh nahi aaya."
+                "Unrecognized UI action '$command'."
             }
         }
     }
@@ -187,18 +187,18 @@ class DiyaActionExecutor(
         aiEngine: DiyaAiEngine,
     ): String {
         val cleanTarget = targetOrText.trim()
-        if (cleanTarget.isEmpty()) return "Kis button par click karna hai, wo bataye."
+        if (cleanTarget.isEmpty()) return "Tell me which button to tap."
         val svc = DiyaAccessibilityService.instance
-            ?: return "Screen par click karne ke liye Settings me Diya Accessibility Service ON karein."
+            ?: return "Enable Diya Accessibility Service in Settings to tap on screen."
 
         DiyaGlowOverlayManager.setPinnedTask(true)
-        DiyaGlowOverlayManager.show(DiyaGlowMode.WORKING, "'$cleanTarget' dhoondh kar click kar rahi hoon...")
+        DiyaGlowOverlayManager.show(DiyaGlowMode.WORKING, "Finding and tapping '$cleanTarget'...")
         try {
             // Pass 1: fast Accessibility node + Hindi/English synonym + direct pill-bounds tap
             if (svc.tapByText(cleanTarget)) {
-                DiyaGlowOverlayManager.updateStatus(DiyaGlowMode.WORKING, "'$cleanTarget' par click kar diya!")
+                DiyaGlowOverlayManager.updateStatus(DiyaGlowMode.WORKING, "Tapped '$cleanTarget'!")
                 delay(320L)
-                return "'$cleanTarget' par click kar diya!"
+                return "Tapped '$cleanTarget'!"
             }
 
             // Pass 2: temporarily hide Diya's top status pill so top banners (e.g. TikTok "Save draft"/"Edit") are 100% visible
@@ -206,7 +206,7 @@ class DiyaActionExecutor(
             delay(110L)
             val screenshot = svc.takeScreenshotBitmap()
             DiyaGlowOverlayManager.setPinnedTask(true)
-            DiyaGlowOverlayManager.show(DiyaGlowMode.WORKING, "Poori screen scan karke '$cleanTarget' tap kar rahi hoon...")
+            DiyaGlowOverlayManager.show(DiyaGlowMode.WORKING, "Scanning screen for '$cleanTarget'...")
 
             if (screenshot != null) {
                 val metrics = svc.resources.displayMetrics
@@ -228,14 +228,14 @@ class DiyaActionExecutor(
                 if (point != null) {
                     val tapped = svc.tapAt(point.first, point.second)
                     if (tapped) {
-                        DiyaGlowOverlayManager.updateStatus(DiyaGlowMode.WORKING, "'$cleanTarget' tap kar diya!")
+                        DiyaGlowOverlayManager.updateStatus(DiyaGlowMode.WORKING, "Tapped '$cleanTarget'!")
                         delay(360L)
-                        return "Screen scan karke '$cleanTarget' tap kar diya!"
+                        return "Found and tapped '$cleanTarget'!"
                     }
                 }
             }
 
-            return "Screen par '$cleanTarget' button nahi mila — jab screen par dikhe tab dubara bolo."
+            return "Could not find '$cleanTarget' on screen — try again when it is visible."
         } finally {
             DiyaGlowOverlayManager.setPinnedTask(false)
             if (!DiyaAccessibilityService.hasActiveWatcher()) {
@@ -250,7 +250,7 @@ class DiyaActionExecutor(
         config: LocalAppConfig,
     ): String {
         val waPkg = findInstalledWhatsAppPackage()
-            ?: return "Is phone par WhatsApp install nahi mila."
+            ?: return "WhatsApp is not installed on this phone."
 
         val (cleanTarget, cleanSpoken) = cleanWhatsAppMessageParts(contactOrNumber, spokenText)
         val resolved = resolveWhatsAppContact(cleanTarget)
@@ -258,7 +258,7 @@ class DiyaActionExecutor(
             text = cleanSpoken.ifBlank { spokenText },
             voiceId = config.personaVoice,
             preferredLanguage = config.preferredLanguage,
-        ) ?: return "Voice note audio ban nahi paaya — TTS check karein."
+        ) ?: return "Could not create voice note audio — please check TTS settings."
 
         return try {
             val uri = FileProvider.getUriForFile(
@@ -291,17 +291,17 @@ class DiyaActionExecutor(
             }
             prepareScreenForExternalLaunch()
             appContext.startActivity(shareIntent)
-            val lockNote = if (DiyaAssistantHelper.isDeviceLocked(appContext)) " (Phone unlock hote hi chala jayega)" else ""
+            val lockNote = if (DiyaAssistantHelper.isDeviceLocked(appContext)) " (Will send once unlocked)" else ""
             if (resolved != null) {
-                "Direct ${resolved.displayName} ke WhatsApp par voice note bhej rahi hoon.$lockNote"
+                "Sending voice note directly to ${resolved.displayName} on WhatsApp.$lockNote"
             } else if (DiyaAccessibilityService.instance != null && contactOrNumber.isNotBlank()) {
-                "Voice note bana kar WhatsApp pe '$contactOrNumber' ko bhej rahi hoon.$lockNote"
+                "Sending voice note to '$contactOrNumber' on WhatsApp.$lockNote"
             } else {
-                "Voice note taiyaar hai — WhatsApp me contact chuno aur Send dabao.$lockNote"
+                "Voice note ready — pick a contact in WhatsApp and tap Send.$lockNote"
             }
         } catch (e: Exception) {
             Log.e(TAG, "WhatsApp voice note send failed", e)
-            "WhatsApp voice note kholne me dikkat aayi: ${e.localizedMessage ?: "error"}"
+            "Could not open WhatsApp voice note: ${e.localizedMessage ?: "error"}"
         }
     }
 
@@ -354,11 +354,11 @@ class DiyaActionExecutor(
 
     fun sendWhatsAppMessage(contactOrNumber: String, messageText: String): String {
         val waPkg = findInstalledWhatsAppPackage()
-            ?: return "Is phone par WhatsApp install nahi mila."
+            ?: return "WhatsApp is not installed on this phone."
 
         val (cleanContact, cleanMessage) = cleanWhatsAppMessageParts(contactOrNumber, messageText)
         val text = cleanMessage.trim()
-        if (text.isEmpty()) return "Message khaali hai — kya bhejna hai wo batao."
+        if (text.isEmpty()) return "Message is empty — tell me what to send."
 
         val resolved = resolveWhatsAppContact(cleanContact)
         val phoneDigits = resolved?.digits ?: resolveWhatsAppDigits(cleanContact)
@@ -380,11 +380,11 @@ class DiyaActionExecutor(
                 }
                 prepareScreenForExternalLaunch()
                 appContext.startActivity(intent)
-                val lockNote = if (DiyaAssistantHelper.isDeviceLocked(appContext)) " (Unlock karte hi bhej degi)" else ""
+                val lockNote = if (DiyaAssistantHelper.isDeviceLocked(appContext)) " (Will send once unlocked)" else ""
                 if (DiyaAccessibilityService.instance != null) {
-                    "Direct WhatsApp par '$displayLabel' ko message bhej rahi hoon.$lockNote"
+                    "Sending WhatsApp message directly to '$displayLabel'.$lockNote"
                 } else {
-                    "'$displayLabel' ki WhatsApp chat khol di — Send dabao.$lockNote"
+                    "Opened WhatsApp chat for '$displayLabel' — tap Send.$lockNote"
                 }
             } else {
                 val transliterated = transliterateDevanagariToLatin(cleanContact)
@@ -404,19 +404,19 @@ class DiyaActionExecutor(
                 }
                 prepareScreenForExternalLaunch()
                 appContext.startActivity(share)
-                val lockNote = if (DiyaAssistantHelper.isDeviceLocked(appContext)) " (Unlock karte hi bhej degi)" else ""
+                val lockNote = if (DiyaAssistantHelper.isDeviceLocked(appContext)) " (Will send once unlocked)" else ""
                 val hasContacts = DiyaCallManager.hasReadContactsPermission(appContext)
                 if (!hasContacts && cleanContact.isNotBlank()) {
-                    "Contacts permission allow nahi hai — Settings me Contacts ON karein ya number bolein. WhatsApp khol diya hai.$lockNote"
+                    "Contacts permission is off — enable Contacts in Settings or say a number. Opened WhatsApp.$lockNote"
                 } else if (DiyaAccessibilityService.instance != null && cleanContact.isNotBlank()) {
-                    "WhatsApp me '$cleanContact' ko message bhej rahi hoon.$lockNote"
+                    "Sending WhatsApp message to '$cleanContact'.$lockNote"
                 } else {
-                    "WhatsApp khol diya — contact chun kar bhejo.$lockNote"
+                    "Opened WhatsApp — select a contact to send.$lockNote"
                 }
             }
         } catch (e: Exception) {
             Log.e(TAG, "WhatsApp message send failed", e)
-            "WhatsApp message nahi khul paaya: ${e.localizedMessage}"
+            "Could not open WhatsApp message: ${e.localizedMessage}"
         }
     }
 
@@ -425,7 +425,7 @@ class DiyaActionExecutor(
         val isVideo = target.contains("video", ignoreCase = true) || target.contains("वीडियो")
         val cleaned = cleanContactQuery(target)
         if (cleaned.isBlank()) {
-            return "WhatsApp par kis contact ko call lagani hai?"
+            return "Which contact should I call on WhatsApp?"
         }
         val resolved = resolveWhatsAppContact(cleaned)
         val phone = resolved?.digits ?: resolvePhoneNumber(cleaned) ?: cleaned.filter { it.isDigit() || it == '+' }
@@ -453,7 +453,7 @@ class DiyaActionExecutor(
                 }
                 if (voipIntent.resolveActivity(appContext.packageManager) != null) {
                     appContext.startActivity(voipIntent)
-                    return "WhatsApp ${if (isVideo) "video " else ""}call laga rahi hoon: $displayLabel"
+                    return "Starting WhatsApp ${if (isVideo) "video " else ""}call: $displayLabel"
                 }
             }
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits")).apply {
@@ -461,7 +461,7 @@ class DiyaActionExecutor(
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             appContext.startActivity(intent)
-            "WhatsApp call laga rahi hoon: $displayLabel"
+            "Starting WhatsApp call: $displayLabel"
         } catch (e: Exception) {
             Log.w(TAG, "WhatsApp call failed, falling back to phone call", e)
             dialPhone(phone, displayLabel)
@@ -527,7 +527,7 @@ class DiyaActionExecutor(
             }
             if (mediaIntent.resolveActivity(appContext.packageManager) != null) {
                 appContext.startActivity(mediaIntent)
-                "Gaana chala rahi hoon: $clean"
+                "Playing music: $clean"
             } else {
                 searchYouTube(clean)
             }
@@ -918,9 +918,9 @@ class DiyaActionExecutor(
             val cameraId = cm.cameraIdList.firstOrNull { id ->
                 val chars = cm.getCameraCharacteristics(id)
                 chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-            } ?: return "Is phone me flashlight nahi mili."
+            } ?: return "No flashlight found on this phone."
             cm.setTorchMode(cameraId, enable)
-            if (enable) "Flashlight ON kar di" else "Flashlight OFF kar di"
+            if (enable) "Flashlight turned ON" else "Flashlight turned OFF"
         } catch (e: Exception) {
             Log.e(TAG, "Torch toggle failed", e)
             "Flashlight unavailable: ${e.localizedMessage ?: "error"}"
@@ -1002,9 +1002,9 @@ class DiyaActionExecutor(
                 }
                 appContext.startActivity(web)
             }
-            "YouTube par search kar diya: \"$clean\""
+            "Searching YouTube for: \"$clean\""
         } catch (e: Exception) {
-            "YouTube nahi khul paaya: ${e.localizedMessage}"
+            "Could not open YouTube: ${e.localizedMessage}"
         }
     }
 
@@ -1040,7 +1040,7 @@ class DiyaActionExecutor(
             reminderId = "timer_${System.currentTimeMillis()}",
             title = "Timer Done • $cleanLabel",
             dueAtMillis = System.currentTimeMillis() + safeSeconds * 1000L,
-            notes = "${safeSeconds}s ka timer poora ho gaya!",
+            notes = "${safeSeconds}s timer is done!",
         )
         val sysOk = runCatching {
             val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
@@ -1146,9 +1146,9 @@ class DiyaActionExecutor(
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             appContext.startActivity(intent)
-            "Camera khol diya!"
+            "Opened Camera!"
         }.getOrElse {
-            if (openAppByName("Camera")) "Camera khol diya!" else "Camera app nahi mila."
+            if (openAppByName("Camera")) "Opened Camera!" else "Camera app not found."
         }
     }
 
@@ -1158,9 +1158,9 @@ class DiyaActionExecutor(
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             appContext.startActivity(intent)
-            "Calculator khol diya!"
+            "Opened Calculator!"
         }.getOrElse {
-            if (openAppByName("Calculator")) "Calculator khol diya!" else "Calculator app nahi mila."
+            if (openAppByName("Calculator")) "Opened Calculator!" else "Calculator app not found."
         }
     }
 
@@ -1170,9 +1170,9 @@ class DiyaActionExecutor(
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             appContext.startActivity(intent)
-            "Calendar khol diya!"
+            "Opened Calendar!"
         }.getOrElse {
-            if (openAppByName("Calendar")) "Calendar khol diya!" else "Calendar app nahi mila."
+            if (openAppByName("Calendar")) "Opened Calendar!" else "Calendar app not found."
         }
     }
 
@@ -1183,8 +1183,8 @@ class DiyaActionExecutor(
         }.getOrElse {
             runCatching {
                 appContext.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                "Phone Settings khol di"
-            }.getOrElse { "Settings nahi khul paayi." }
+                "Opened Phone Settings"
+            }.getOrElse { "Could not open Settings." }
         }
     }
 
@@ -1192,7 +1192,7 @@ class DiyaActionExecutor(
         return runCatching {
             val intent = Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             appContext.startActivity(intent)
-            "Hotspot & Network settings khol di"
+            "Opened Hotspot & Network settings"
         }.getOrElse { openWifiSettings() }
     }
 
@@ -1204,13 +1204,13 @@ class DiyaActionExecutor(
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             appContext.startActivity(intent)
-            "Maps navigation shuru kar diya: $clean"
+            "Started Maps navigation: $clean"
         }.getOrElse {
             val webUri = Uri.parse("https://maps.google.com/?q=${Uri.encode(clean)}")
             runCatching {
                 appContext.startActivity(Intent(Intent.ACTION_VIEW, webUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                "Google Maps khol diya: $clean"
-            }.getOrElse { "Maps nahi khul paaya." }
+                "Opened Google Maps: $clean"
+            }.getOrElse { "Could not open Maps." }
         }
     }
 
@@ -1242,21 +1242,21 @@ class DiyaActionExecutor(
             appContext.startActivity(chosen)
             if (DiyaAccessibilityService.isConnected.value) {
                 if (cleanRecipient.contains("@")) {
-                    "Email compose khol diya ($cleanRecipient) — Send button khud click kar rahi hoon!"
+                    "Opened email compose ($cleanRecipient) — tapping Send automatically!"
                 } else {
-                    "Gmail khol diya — receiver '$cleanRecipient' select karein, main Send kar dungi!"
+                    "Opened Gmail — select '$cleanRecipient' and I'll tap Send!"
                 }
             } else {
-                "Email app khol diya! Auto-send ke liye Settings me Accessibility ON karein."
+                "Opened email app! Enable Accessibility in Settings for auto-send."
             }
-        }.getOrElse { "Email app nahi mila." }
+        }.getOrElse { "Email app not found." }
     }
 
     private fun copyToClipboard(text: String): String {
-        if (text.isBlank()) return "Copy karne ke liye text khaali hai."
+        if (text.isBlank()) return "Nothing to copy — text is empty."
         val cm = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("Diya", text))
-        return "Clipboard par copy kar diya!"
+        return "Copied to clipboard!"
     }
 
     private fun openWifiSettings(): String {
@@ -1267,9 +1267,9 @@ class DiyaActionExecutor(
                 Intent(Settings.ACTION_WIFI_SETTINGS)
             }.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
             appContext.startActivity(intent)
-            "Wi-Fi settings khol di"
+            "Opened Wi-Fi settings"
         } catch (e: Exception) {
-            "Wi-Fi settings nahi khul paayi."
+            "Could not open Wi-Fi settings."
         }
     }
 
@@ -1279,9 +1279,9 @@ class DiyaActionExecutor(
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             appContext.startActivity(intent)
-            "Bluetooth settings khol di"
+            "Opened Bluetooth settings"
         } catch (e: Exception) {
-            "Bluetooth settings nahi khul paayi."
+            "Could not open Bluetooth settings."
         }
     }
 
@@ -1290,12 +1290,12 @@ class DiyaActionExecutor(
         if (digits.length < 3) {
             return if (target.isNotBlank()) {
                 if (!DiyaCallManager.hasReadContactsPermission(appContext)) {
-                    "Contacts permission allow nahi hai — Settings me Contacts ON karein ya seedha number bolein."
+                    "Contacts permission is off — enable Contacts in Settings or say a number."
                 } else {
-                    "'$displayLabel' naam ka contact phonebook me nahi mila — dusra naam ya number bolein."
+                    "Contact '$displayLabel' was not found in your phonebook — try another name or number."
                 }
             } else {
-                "Kis contact ya number par call lagani hai?"
+                "Which contact or number should I call?"
             }
         }
         val canDirectCall = ContextCompat.checkSelfPermission(
@@ -1313,16 +1313,16 @@ class DiyaActionExecutor(
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 appContext.startActivity(callIntent)
-                "Direct call laga rahi hoon: ${displayLabel.ifBlank { digits }}"
+                "Calling ${displayLabel.ifBlank { digits }} directly..."
             } else {
                 val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits")).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 appContext.startActivity(dialIntent)
                 if (DiyaAccessibilityService.instance != null) {
-                    "Dialer khol diya — Diya khud Call button daba kar ${displayLabel.ifBlank { digits }} ko call laga rahi hai!"
+                    "Opened Dialer — tapping Call for ${displayLabel.ifBlank { digits }}!"
                 } else {
-                    "Dialer khol diya (${displayLabel.ifBlank { digits }}) — direct call ke liye Phone Call ya Accessibility permission ON karein."
+                    "Opened Dialer (${displayLabel.ifBlank { digits }}) — enable Phone Call or Accessibility permission for direct calling."
                 }
             }
         } catch (e: Exception) {
@@ -1333,9 +1333,9 @@ class DiyaActionExecutor(
                 appContext.startActivity(
                     Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
-                "Dialer khol diya: ${displayLabel.ifBlank { digits }}"
+                "Opened Dialer: ${displayLabel.ifBlank { digits }}"
             }.getOrElse {
-                "Call app nahi khul paaya."
+                "Could not open Phone app."
             }
         }
     }
@@ -1347,9 +1347,9 @@ class DiyaActionExecutor(
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             appContext.startActivity(intent)
-            "SMS composer khol diya"
+            "Opened SMS composer"
         } catch (e: Exception) {
-            "Messaging app nahi mila."
+            "Messaging app not found."
         }
     }
 

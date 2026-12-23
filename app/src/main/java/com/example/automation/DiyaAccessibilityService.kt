@@ -84,7 +84,7 @@ class DiyaAccessibilityService : AccessibilityService() {
             var bodyFilled = false
             var sent = false
             DiyaGlowOverlayManager.setPinnedTask(true)
-            DiyaGlowOverlayManager.show(DiyaGlowMode.WORKING, "Email likh kar send kar rahi hoon...")
+            DiyaGlowOverlayManager.show(DiyaGlowMode.WORKING, "Writing and sending email...")
             while (System.currentTimeMillis() < pendingEmailExpiresAt && pendingEmailRecipient != null && !sent) {
                 val roots = getAllAppWindowRoots()
                 val recipient = pendingEmailRecipient.orEmpty()
@@ -107,7 +107,7 @@ class DiyaAccessibilityService : AccessibilityService() {
                             Log.i(TAG, "Email auto-send clicked Send in $pkg")
                             pendingEmailRecipient = null
                             pendingEmailBody = null
-                            DiyaGlowOverlayManager.updateStatus(DiyaGlowMode.WORKING, "Email send ho gaya!")
+                            DiyaGlowOverlayManager.updateStatus(DiyaGlowMode.WORKING, "Email sent!")
                             delay(900L)
                             DiyaGlowOverlayManager.setPinnedTask(false)
                             if (!hasActiveWatcher()) DiyaGlowOverlayManager.hide(force = true)
@@ -134,7 +134,7 @@ class DiyaAccessibilityService : AccessibilityService() {
             val promptText = pendingAppPromptText.orEmpty()
             val wantDownload = pendingAppPromptDownload
             DiyaGlowOverlayManager.setPinnedTask(true)
-            DiyaGlowOverlayManager.show(DiyaGlowMode.WORKING, "$targetApp khol kar prompt likh rahi hoon...")
+            DiyaGlowOverlayManager.show(DiyaGlowMode.WORKING, "Opening $targetApp and entering prompt...")
 
             while (System.currentTimeMillis() < pendingAppPromptExpiresAt && pendingAppPromptText != null) {
                 val roots = getAllAppWindowRoots(preferPackageSubstring = targetApp)
@@ -150,7 +150,7 @@ class DiyaAccessibilityService : AccessibilityService() {
                             typeTextIntoFocused(promptText, fieldHint = "", submitEnter = false)
                         if (okType) {
                             typed = true
-                            DiyaGlowOverlayManager.updateStatus(DiyaGlowMode.WORKING, "Prompt likh diya — Send kar rahi hoon!")
+                            DiyaGlowOverlayManager.updateStatus(DiyaGlowMode.WORKING, "Prompt entered — sending now!")
                             delay(320L)
                             break
                         }
@@ -163,7 +163,7 @@ class DiyaAccessibilityService : AccessibilityService() {
                             sent = true
                             DiyaGlowOverlayManager.updateStatus(
                                 DiyaGlowMode.WORKING,
-                                if (wantDownload) "Send kar diya — Download button dhoondh rahi hoon..." else "Prompt send ho gaya!",
+                                if (wantDownload) "Sent — looking for Download button..." else "Prompt sent!",
                             )
                             if (!wantDownload) {
                                 pendingAppPromptText = null
@@ -302,7 +302,7 @@ class DiyaAccessibilityService : AccessibilityService() {
             var lastTapAtMs = 0L
 
             DiyaGlowOverlayManager.setPinnedTask(true)
-            DiyaGlowOverlayManager.show(DiyaGlowMode.WORKING, "Call laga rahi hoon — button click kar rahi hoon...")
+            DiyaGlowOverlayManager.show(DiyaGlowMode.WORKING, "Placing call — tapping call button...")
             while (System.currentTimeMillis() < pendingCallExpiresAt &&
                 (pendingWhatsAppCallTarget != null || pendingDialerCallTarget != null)
             ) {
@@ -311,7 +311,7 @@ class DiyaAccessibilityService : AccessibilityService() {
                     Log.i(TAG, "Auto-call watcher confirmed active/ringing call screen")
                     pendingWhatsAppCallTarget = null
                     pendingDialerCallTarget = null
-                    DiyaGlowOverlayManager.updateStatus(DiyaGlowMode.WORKING, "Call connect ho gaya!")
+                    DiyaGlowOverlayManager.updateStatus(DiyaGlowMode.WORKING, "Call connected!")
                     delay(700L)
                     DiyaGlowOverlayManager.setPinnedTask(false)
                     if (!hasActiveWatcher()) DiyaGlowOverlayManager.hide(force = true)
@@ -616,7 +616,7 @@ class DiyaAccessibilityService : AccessibilityService() {
             var pollCount = 0
 
             DiyaGlowOverlayManager.setPinnedTask(true)
-            DiyaGlowOverlayManager.show(DiyaGlowMode.WORKING, "$displayTarget ko message bhej rahi hoon...")
+            DiyaGlowOverlayManager.show(DiyaGlowMode.WORKING, "Sending message to $displayTarget...")
 
             while (System.currentTimeMillis() < expiry && pendingWhatsAppContact != null) {
                 pollCount++
@@ -662,7 +662,7 @@ class DiyaAccessibilityService : AccessibilityService() {
                             }
                         }
                         pendingWhatsAppContact = null
-                        DiyaGlowOverlayManager.updateStatus(DiyaGlowMode.WORKING, "Message send ho gaya!")
+                        DiyaGlowOverlayManager.updateStatus(DiyaGlowMode.WORKING, "Message sent!")
                         delay(700L)
                         DiyaGlowOverlayManager.setPinnedTask(false)
                         if (!hasActiveWatcher()) DiyaGlowOverlayManager.hide(force = true)
@@ -821,11 +821,11 @@ class DiyaAccessibilityService : AccessibilityService() {
         autoAnswerScreenJob = serviceScope.launch {
             var swipeAttempted = false
             DiyaGlowOverlayManager.setPinnedTask(true)
-            DiyaGlowOverlayManager.show(DiyaGlowMode.WORKING, "Call answer kar rahi hoon...")
+            DiyaGlowOverlayManager.show(DiyaGlowMode.WORKING, "Answering call...")
             while (System.currentTimeMillis() < pendingAutoAnswerExpiresAt) {
                 if (DiyaCallManager.callState.value.phase == CallPhase.OFFHOOK) {
                     pendingAutoAnswerExpiresAt = 0L
-                    DiyaGlowOverlayManager.updateStatus(DiyaGlowMode.WORKING, "Call utha liya!")
+                    DiyaGlowOverlayManager.updateStatus(DiyaGlowMode.WORKING, "Call answered!")
                     delay(700L)
                     DiyaGlowOverlayManager.setPinnedTask(false)
                     if (!hasActiveWatcher()) DiyaGlowOverlayManager.hide(force = true)
@@ -1435,7 +1435,7 @@ class DiyaAccessibilityService : AccessibilityService() {
             if (ok) done++
             if (idx < steps.lastIndex) delay(300L)
         }
-        return if (done > 0) "Scroll complete ($done/${steps.size})" else "Scroll nahi ho paaya"
+        return if (done > 0) "Scroll complete ($done/${steps.size})" else "Could not scroll"
     }
 
     private fun findLargestVerticalScrollable(root: AccessibilityNodeInfo, screenHeight: Int): AccessibilityNodeInfo? {
@@ -1849,17 +1849,17 @@ class DiyaAccessibilityService : AccessibilityService() {
 
         suspend fun takeScreenshotAndSave(context: Context): Pair<Bitmap?, String> {
             val service = instance
-                ?: return null to "Screenshot lene ke liye Settings me Diya Accessibility Service ON karein."
+                ?: return null to "Enable Diya Accessibility Service in Settings to take screenshots."
             val bmp = service.takeScreenshotBitmap()
             if (bmp != null) {
                 val savedPath = saveBitmapToGallery(context, bmp, "Diya_Screenshot")
-                return bmp to if (savedPath != null) "Screenshot Pictures/Diya Gallery me save ho gaya!" else "Screenshot capture ho gaya!"
+                return bmp to if (savedPath != null) "Screenshot saved to Pictures/Diya in Gallery!" else "Screenshot captured!"
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 val ok = service.performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
-                if (ok) return null to "System screenshot le liya gaya!"
+                if (ok) return null to "System screenshot captured!"
             }
-            return null to "Screenshot capture nahi ho paaya — Accessibility permission check karein."
+            return null to "Could not capture screenshot — check Accessibility permission."
         }
 
         suspend fun runMacroSteps(

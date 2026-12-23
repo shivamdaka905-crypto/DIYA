@@ -210,8 +210,8 @@ fun WebStudioScreen(
                     val files = proj?.files.orEmpty()
                     if (files.isEmpty()) {
                         EmptyFullScreenCanvas(
-                            title = "Pehle kuch build karo",
-                            subtitle = "Niche prompt likho — Code yahin clean full screen me dikhega.",
+                            title = "Build something first",
+                            subtitle = "Enter a prompt below — your source code will appear here in full screen.",
                             onPickStarter = { label, stack ->
                                 selectedStack = stack
                                 promptInput = label
@@ -313,8 +313,8 @@ fun WebStudioScreen(
 
                 proj == null -> {
                     EmptyFullScreenCanvas(
-                        title = "Banao kuch kamaal ka",
-                        subtitle = "Niche bas likh do kya banana hai — live full-screen preview turant chalega.",
+                        title = "Build something amazing",
+                        subtitle = "Describe what you want below to launch a live full-screen preview.",
                         onPickStarter = { prompt, stack ->
                             selectedStack = stack
                             promptInput = prompt
@@ -518,7 +518,7 @@ fun WebStudioScreen(
                             ) {
                                 Icon(Icons.Rounded.Edit, contentDescription = null, tint = DiyaGoldDeep, modifier = Modifier.size(12.dp))
                                 Text(
-                                    text = "Surgical Edit • sirf tumhara change hoga",
+                                    text = "Surgical Edit • only requested changes applied",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = DiyaGoldDeep,
                                     maxLines = 1,
@@ -583,7 +583,7 @@ fun WebStudioScreen(
                             placeholder = {
                                 Text(
                                     text = if (proj != null) {
-                                        "Bas batao kya edit karna hai…"
+                                        "Describe what to edit…"
                                     } else {
                                         "Describe website or app to build…"
                                     },
@@ -664,7 +664,7 @@ fun WebStudioScreen(
 
                 if (webProjects.isEmpty()) {
                     Text(
-                        text = "Abhi koi saved website/app nahi hai.",
+                        text = "No saved websites or apps yet.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = DiyaTextSecondary,
                         modifier = Modifier.padding(vertical = 20.dp),
@@ -978,7 +978,7 @@ private fun WebBuildMatrixOverlay(progress: WebBuildProgress) {
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    text = progress.detail.ifBlank { "Clean responsive code ready ho raha hai…" },
+                    text = progress.detail.ifBlank { "Preparing clean responsive code…" },
                     style = MaterialTheme.typography.bodySmall,
                     color = DiyaTextSecondary,
                     textAlign = TextAlign.Center,

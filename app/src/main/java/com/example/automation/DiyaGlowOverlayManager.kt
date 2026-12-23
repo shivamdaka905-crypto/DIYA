@@ -167,10 +167,10 @@ object DiyaGlowOverlayManager {
 
         val label = statusText.ifBlank {
             when (mode) {
-                DiyaGlowMode.LISTENING -> "Diya sun rahi hai..."
-                DiyaGlowMode.THINKING -> "Diya soch rahi hai..."
-                DiyaGlowMode.SPEAKING -> "Diya bol rahi hai..."
-                DiyaGlowMode.WORKING -> "Diya kaam kar rahi hai..."
+                DiyaGlowMode.LISTENING -> "Diya is listening..."
+                DiyaGlowMode.THINKING -> "Diya is thinking..."
+                DiyaGlowMode.SPEAKING -> "Diya is speaking..."
+                DiyaGlowMode.WORKING -> "Diya is working..."
             }
         }
 

@@ -138,7 +138,7 @@ class DiyaAppUpdater(
             customResult.onSuccess { info ->
                 if (info != null) candidates.add(info)
             }.onFailure { err ->
-                lastError = err.localizedMessage ?: "Source check fail hua"
+                lastError = err.localizedMessage ?: "Failed to check update source"
             }
         }
 
@@ -151,7 +151,7 @@ class DiyaAppUpdater(
             _status.value = state
             state
         } else if (manual && lastError != null && candidates.isEmpty()) {
-            val state = UpdateStatus.Error("Update check nahi ho paya: $lastError")
+            val state = UpdateStatus.Error("Could not check for updates: $lastError")
             _status.value = state
             state
         } else {
@@ -164,7 +164,7 @@ class DiyaAppUpdater(
 
     fun startDownloadAndInstall(info: AppUpdateInfo) {
         if (!isValidUpdateUrl(info.apkUrl)) {
-            _status.value = UpdateStatus.Error("Valid HTTPS update link nahi mila.")
+            _status.value = UpdateStatus.Error("Invalid HTTPS update link.")
             return
         }
         downloadJob?.cancel()
@@ -173,7 +173,7 @@ class DiyaAppUpdater(
                 _status.value = UpdateStatus.Downloading(info, 0L, -1L, 0f)
                 val resolvedUrl = resolveDownloadUrl(info.apkUrl)
                 if (!isValidUpdateUrl(resolvedUrl)) {
-                    _status.value = UpdateStatus.Error("Direct APK download link expire ya invalid ho gaya.")
+                    _status.value = UpdateStatus.Error("Direct APK download link expired or is invalid.")
                     return@launch
                 }
 
@@ -191,20 +191,20 @@ class DiyaAppUpdater(
                     if (!resp.isSuccessful) {
                         _status.value = UpdateStatus.Error(
                             if (resp.code == 404 || resp.code == 410) {
-                                "Update link expire ho gaya (${resp.code}). Naya link paste karo."
+                                "Update link expired (${resp.code}). Please enter a new link."
                             } else {
-                                "Download fail hua (HTTP ${resp.code})."
+                                "Download failed (HTTP ${resp.code})."
                             },
                         )
                         return@launch
                     }
                     val body = resp.body ?: run {
-                        _status.value = UpdateStatus.Error("Server se empty response aaya.")
+                        _status.value = UpdateStatus.Error("Server returned an empty response.")
                         return@launch
                     }
                     val contentType = resp.header("Content-Type").orEmpty().lowercase()
                     if ("text/html" in contentType) {
-                        _status.value = UpdateStatus.Error("Ye direct APK file nahi hai — link expire ho chuka hai.")
+                        _status.value = UpdateStatus.Error("Not a direct APK file — the link may have expired.")
                         return@launch
                     }
 
@@ -245,7 +245,7 @@ class DiyaAppUpdater(
 
                     if (headerRead < 4 || !isValidApkMagicHeader(headerBuf)) {
                         partFile.delete()
-                        _status.value = UpdateStatus.Error("Downloaded file valid APK nahi hai (link check karo).")
+                        _status.value = UpdateStatus.Error("Downloaded file is not a valid APK. Check the link.")
                         return@launch
                     }
 
@@ -253,7 +253,7 @@ class DiyaAppUpdater(
                         val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
                         if (!actualHash.equals(info.sha256.trim(), ignoreCase = true)) {
                             partFile.delete()
-                            _status.value = UpdateStatus.Error("APK security hash match nahi hua — update cancel kiya.")
+                            _status.value = UpdateStatus.Error("APK security hash mismatch — update canceled.")
                             return@launch
                         }
                     }
@@ -275,7 +275,7 @@ class DiyaAppUpdater(
             } catch (t: Throwable) {
                 cleanupPartFile()
                 Log.w(TAG, "APK download failed", t)
-                _status.value = UpdateStatus.Error("Download error: ${t.localizedMessage ?: "Internet check karo"}")
+                _status.value = UpdateStatus.Error("Download error: ${t.localizedMessage ?: "Check your internet connection"}")
             }
         }
     }
@@ -283,7 +283,7 @@ class DiyaAppUpdater(
     fun installFromDirectLink(rawInput: String) {
         val clean = rawInput.trim()
         if (!isValidUpdateUrl(clean)) {
-            _status.value = UpdateStatus.Error("Sahi https:// APK link ya JSON manifest URL daalo.")
+            _status.value = UpdateStatus.Error("Enter a valid https:// APK link or JSON manifest URL.")
             return
         }
         scope.launch {
@@ -300,7 +300,7 @@ class DiyaAppUpdater(
                     }
                 } else {
                     _status.value = UpdateStatus.Error(
-                        res.exceptionOrNull()?.localizedMessage ?: "Manifest me valid update nahi mila.",
+                        res.exceptionOrNull()?.localizedMessage ?: "No valid update found in manifest.",
                     )
                 }
             } else {
@@ -308,7 +308,7 @@ class DiyaAppUpdater(
                     versionCode = currentVersionCode() + 1,
                     versionName = "Direct Update",
                     apkUrl = clean,
-                    changelog = "Direct link se download aur install ho raha hai.",
+                    changelog = "Downloading and installing from direct link.",
                     source = "direct",
                 )
                 startDownloadAndInstall(info)
@@ -370,8 +370,8 @@ class DiyaAppUpdater(
         apkUrl: String,
         changelog: String,
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        if (versionCode <= 0) return@withContext Result.failure(IllegalArgumentException("Version code positive hona chahiye."))
-        if (!isValidUpdateUrl(apkUrl)) return@withContext Result.failure(IllegalArgumentException("Valid https:// APK URL daalo."))
+        if (versionCode <= 0) return@withContext Result.failure(IllegalArgumentException("Version code must be positive."))
+        if (!isValidUpdateUrl(apkUrl)) return@withContext Result.failure(IllegalArgumentException("Enter a valid https:// APK URL."))
         runCatching {
             val payload = hashMapOf<String, Any>(
                 "versionCode" to versionCode,
@@ -389,7 +389,7 @@ class DiyaAppUpdater(
     private fun attemptInstall(info: AppUpdateInfo, apkFile: File) {
         if (!apkFile.exists() || apkFile.length() < 100_000L) {
             pendingInstall = null
-            _status.value = UpdateStatus.Error("Update file missing ho gayi. Dobara download karo.")
+            _status.value = UpdateStatus.Error("Update file is missing. Please download again.")
             return
         }
         pendingInstall = info to apkFile
@@ -415,7 +415,7 @@ class DiyaAppUpdater(
             Log.e(TAG, "Failed to launch APK installer", it)
         }.getOrDefault(false)
         if (!launched) {
-            _status.value = UpdateStatus.Error("Installer open nahi ho paya — Settings me 'Install unknown apps' check karo.")
+            _status.value = UpdateStatus.Error("Could not open installer — check 'Install unknown apps' in Settings.")
         } else {
             pendingInstall = null
         }
@@ -449,19 +449,45 @@ class DiyaAppUpdater(
 
     private suspend fun fetchFromConfiguredSource(rawInput: String): Result<AppUpdateInfo?> = withContext(Dispatchers.IO) {
         runCatching {
-            val ghApiUrl = resolveGitHubApiUrl(rawInput)
-            if (ghApiUrl != null) {
-                val req = Request.Builder()
-                    .url(ghApiUrl)
-                    .header("Accept", "application/vnd.github+json")
-                    .header("User-Agent", "DiyaAndroidUpdater/${BuildConfig.VERSION_NAME}")
-                    .build()
-                httpClient.newCall(req).execute().use { resp ->
-                    if (resp.code == 404) return@runCatching null
-                    if (!resp.isSuccessful) error("GitHub HTTP ${resp.code}")
-                    val body = resp.body?.string().orEmpty()
-                    return@runCatching parseGitHubReleaseJson(body, currentVersionCode(), currentVersionName())
+            val ghManifestUrl = resolveGitHubManifestUrl(rawInput)
+            if (ghManifestUrl != null) {
+                // 1) Rate-limit-free CDN manifest (zero api.github.com 60/hr IP limit on mobile carriers!)
+                val manifestResult = runCatching {
+                    val mReq = Request.Builder()
+                        .url(ghManifestUrl)
+                        .header("Accept", "application/json")
+                        .header("User-Agent", "DiyaAndroidUpdater/${BuildConfig.VERSION_NAME}")
+                        .build()
+                    httpClient.newCall(mReq).execute().use { resp ->
+                        if (resp.code == 404) return@use null
+                        if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                        val body = resp.body?.string().orEmpty()
+                        parseUpdateManifestJson(body, source = "github")
+                    }
+                }.getOrNull()
+                if (manifestResult != null) {
+                    return@runCatching manifestResult
                 }
+
+                // 2) Fallback to GitHub Releases REST API (in case a repo publishes APKs without update.json)
+                val ghApiUrl = resolveGitHubApiUrl(rawInput)
+                if (ghApiUrl != null) {
+                    val req = Request.Builder()
+                        .url(ghApiUrl)
+                        .header("Accept", "application/vnd.github+json")
+                        .header("User-Agent", "DiyaAndroidUpdater/${BuildConfig.VERSION_NAME}")
+                        .build()
+                    val apiInfo = runCatching {
+                        httpClient.newCall(req).execute().use { resp ->
+                            if (resp.code == 404 || resp.code == 403) return@use null
+                            if (!resp.isSuccessful) error("GitHub HTTP ${resp.code}")
+                            val body = resp.body?.string().orEmpty()
+                            parseGitHubReleaseJson(body, currentVersionCode(), currentVersionName())
+                        }
+                    }.getOrNull()
+                    return@runCatching apiInfo
+                }
+                return@runCatching null
             }
 
             if (!isValidUpdateUrl(rawInput)) error("Invalid URL")
@@ -551,6 +577,25 @@ class DiyaAppUpdater(
         fun extractTmpfilesDirectUrl(html: String): String? {
             val match = Regex("""https://tmpfiles\.org/dl/[^\s"'<>]+""").find(html)
             return match?.value
+        }
+
+        fun resolveGitHubManifestUrl(input: String): String? {
+            val clean = input.trim().removeSuffix("/")
+            val apiMatch = Regex("""^https://api\.github\.com/repos/([A-Za-z0-9_.\-]+)/([A-Za-z0-9_.\-]+)(?:/.*)?$""", RegexOption.IGNORE_CASE).find(clean)
+            if (apiMatch != null) {
+                return "https://github.com/${apiMatch.groupValues[1]}/${apiMatch.groupValues[2]}/releases/latest/download/update.json"
+            }
+            val ghWebMatch = Regex("""^https?://github\.com/([A-Za-z0-9_.\-]+)/([A-Za-z0-9_.\-]+)(?:/.*)?$""", RegexOption.IGNORE_CASE).find(clean)
+            if (ghWebMatch != null) {
+                val owner = ghWebMatch.groupValues[1]
+                val repo = ghWebMatch.groupValues[2].removeSuffix(".git")
+                return "https://github.com/$owner/$repo/releases/latest/download/update.json"
+            }
+            val shorthandMatch = Regex("""^([A-Za-z0-9_.\-]+)/([A-Za-z0-9_.\-]+)$""").find(clean)
+            if (shorthandMatch != null) {
+                return "https://github.com/${shorthandMatch.groupValues[1]}/${shorthandMatch.groupValues[2]}/releases/latest/download/update.json"
+            }
+            return null
         }
 
         fun resolveGitHubApiUrl(input: String): String? {

@@ -445,35 +445,35 @@ class DiyaNotificationListener : NotificationListenerService() {
         fun summarizeLatest(): String {
             val items = _notifications.value
             if (!_isConnected.value) {
-                return "Notification access abhi band hai. Settings me jakar Notification Reader chalu kar do."
+                return "Notification access is off. Enable Notification Reader in Settings."
             }
             if (items.isEmpty()) {
-                return "Abhi koi nayi notification nahi hai."
+                return "No new notifications right now."
             }
             return items.take(5).joinToString(". ") { n ->
                 if (DiyaWakeSleepHelper.isOtpMessage(n.text)) {
-                    "${n.appName} se ${n.title} ka OTP message aaya hai"
+                    "OTP message from ${n.title} on ${n.appName}"
                 } else {
-                    "${n.appName} se ${n.title}: ${n.text}"
+                    "${n.appName} from ${n.title}: ${n.text}"
                 }
             }
         }
 
         fun summarizeWhatsApp(): String {
             if (!_isConnected.value) {
-                return "WhatsApp messages padhne ke liye Settings me Notification Reader allow karo."
+                return "Allow Notification Reader in Settings to read WhatsApp messages."
             }
             val waItems = _notifications.value.filter {
                 it.packageName == "com.whatsapp" || it.packageName == "com.whatsapp.w4b"
             }
             if (waItems.isEmpty()) {
-                return "Abhi WhatsApp par koi naya unread message nahi hai."
+                return "No unread WhatsApp messages right now."
             }
             return waItems.take(5).joinToString(". ") { n ->
                 if (DiyaWakeSleepHelper.isOtpMessage(n.text)) {
-                    "${n.title} ka OTP message aaya hai"
+                    "OTP message from ${n.title}"
                 } else {
-                    "${n.title} ka message: ${n.text}"
+                    "Message from ${n.title}: ${n.text}"
                 }
             }
         }

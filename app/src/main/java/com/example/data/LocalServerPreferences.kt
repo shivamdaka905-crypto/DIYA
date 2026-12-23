@@ -125,7 +125,7 @@ class LocalServerPreferences(context: Context) {
             wakeupHour = p[Keys.WAKEUP_HOUR] ?: 6,
             wakeupMinute = p[Keys.WAKEUP_MINUTE] ?: 0,
             wakeupCustomPrompt = p[Keys.WAKEUP_CUSTOM_PROMPT]
-                ?: "Good morning! Mere aaj ke reminders, yaadein, unread WhatsApp messages aur notifications analyze karo aur aaj ka smart morning briefing Hinglish me do.",
+                ?: "Good morning! Analyze my pending reminders, saved memories, unread WhatsApp messages, and notifications, and give me a smart morning briefing.",
             autoListenEnabled = p[Keys.AUTO_LISTEN_ENABLED] ?: true,
             mayaFullDuplexLive = p[Keys.MAYA_FULL_DUPLEX_LIVE] ?: false,
             personaMode = p[Keys.PERSONA_MODE] ?: PersonaMode.BALANCED.name,
@@ -134,7 +134,7 @@ class LocalServerPreferences(context: Context) {
             autoAnswerCallsEnabled = p[Keys.AUTO_ANSWER_CALLS] ?: false,
             autoAnswerDelaySec = (p[Keys.AUTO_ANSWER_DELAY_SEC] ?: 5).coerceIn(2, 20),
             autoAnswerGreeting = p[Keys.AUTO_ANSWER_GREETING]
-                ?: "Namaste! Abhi ye thode busy hain, main Diya bol rahi hoon. Bataiye kya zaroori baat hai?",
+                ?: "Hello! They are busy right now — this is Diya speaking. How can I help you?",
             autoAnswerTalkBackEnabled = p[Keys.AUTO_ANSWER_TALKBACK] ?: true,
             autoCheckUpdates = p[Keys.AUTO_CHECK_UPDATES] ?: true,
             updateSourceInput = p[Keys.UPDATE_SOURCE_INPUT] ?: "",

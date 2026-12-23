@@ -60,7 +60,7 @@ class DiyaVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
             setBackgroundColor(android.graphics.Color.TRANSPARENT)
         }
         val pill = android.widget.TextView(context).apply {
-            text = "✦  Diya sun rahi hai…"
+            text = "✦  Diya is listening…"
             setTextColor(android.graphics.Color.parseColor("#F5D07A"))
             textSize = 15f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -89,7 +89,7 @@ class DiyaVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
         com.example.automation.DiyaGlowOverlayManager.showFromService(
             context = context,
             mode = com.example.automation.DiyaGlowMode.LISTENING,
-            statusText = "Diya sun rahi hai...",
+            statusText = "Diya is listening...",
             autoHideMs = 0L,
         )
         val launchIntent = Intent(context, MainActivity::class.java).apply {

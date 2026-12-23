@@ -186,7 +186,7 @@ fun MarketingHubScreen(
                     DiyaTextField(
                         value = businessInput,
                         onValueChange = { businessInput = it },
-                        label = "Business / Product / Offer likho",
+                        label = "Describe your business, product, or offer",
                         placeholder = "e.g. Organic cold brew coffee brand launch, 20% off first order",
                         singleLine = false,
                         minLines = 2,
@@ -196,7 +196,7 @@ fun MarketingHubScreen(
                     )
 
                     DiyaPrimaryButton(
-                        text = "Campaign Banao",
+                        text = "Generate Campaign",
                         icon = Icons.Rounded.AutoAwesome,
                         loading = isGenerating,
                         enabled = !isGenerating && businessInput.isNotBlank(),
@@ -275,7 +275,7 @@ fun MarketingHubScreen(
                                     color = DiyaTextSecondary,
                                 )
                                 DiyaPrimaryButton(
-                                    text = "Poster Image Banao",
+                                    text = "Generate Poster Image",
                                     icon = Icons.Rounded.Image,
                                     onClick = {
                                         onDismiss()

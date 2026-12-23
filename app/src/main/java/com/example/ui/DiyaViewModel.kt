@@ -1105,7 +1105,7 @@ class DiyaViewModel(
             percent = 10,
             stageIndex = 0,
             stageTitle = "Internal Prompt Engine",
-            detail = "Idea analyze karke internal architecture prompt likh rahi hoon...",
+            detail = "Analyzing your idea and drafting architecture prompt...",
             enrichedPrompt = initialEnriched,
             stackLabel = stack.label,
             isComplete = false,
@@ -1162,10 +1162,10 @@ class DiyaViewModel(
                     percent = 100,
                     stageIndex = 4,
                     stageTitle = "Website Ready!",
-                    detail = "${project.title} (${project.files.size} files) live ho gayi hai!",
+                    detail = "${project.title} (${project.files.size} files) is now live!",
                     isComplete = true,
                 )
-                val note = "${project.title} (${WebStack.safeFrom(project.stack).label}) taiyaar!"
+                val note = "${project.title} (${WebStack.safeFrom(project.stack).label}) is ready!"
                 _lastActionNote.value = note
                 _statusBanner.value = note
                 engineHub.playSfx(R.raw.sfx_turn_ping)
@@ -1203,10 +1203,10 @@ class DiyaViewModel(
                     config = config.value,
                 )
                 _marketingCampaign.value = camp
-                val note = "${camp.title} marketing campaign taiyaar!"
+                val note = "${camp.title} marketing campaign is ready!"
                 _lastActionNote.value = note
                 engineHub.playSfx(R.raw.sfx_turn_ping)
-                speakLine("${camp.title} ke liye viral ad copy aur WhatsApp campaign taiyaar kar diya hai!")
+                speakLine("Ad copy and WhatsApp campaign for ${camp.title} are ready!")
             } catch (e: Exception) {
                 _assistantError.value = "Marketing error: ${e.localizedMessage}"
             } finally {
@@ -1216,7 +1216,7 @@ class DiyaViewModel(
     }
 
     fun startStopwatch(): String {
-        if (_stopwatchRunning.value) return "Stopwatch pehle se chal rahi hai."
+        if (_stopwatchRunning.value) return "Stopwatch is already running."
         _stopwatchRunning.value = true
         val startOffset = _stopwatchElapsedMs.value
         stopwatchBaseMs = System.currentTimeMillis() - startOffset
@@ -1227,7 +1227,7 @@ class DiyaViewModel(
                 delay(80L)
             }
         }
-        return "Stopwatch chalu kar di!"
+        return "Stopwatch started!"
     }
 
     fun stopStopwatch(): String {
@@ -1563,13 +1563,13 @@ class DiyaViewModel(
                 is com.example.update.UpdateStatus.Available -> {
                     if (manual) {
                         _showUpdateDialog.value = true
-                        _statusBanner.value = "Naya update v${result.info.versionName} mil gaya!"
+                        _statusBanner.value = "New update v${result.info.versionName} available!"
                     } else {
                         maybeAutoPromptUpdate(result.info)
                     }
                 }
                 is com.example.update.UpdateStatus.UpToDate -> {
-                    if (manual) _statusBanner.value = "App pehle se latest version par hai!"
+                    if (manual) _statusBanner.value = "You are already on the latest version!"
                 }
                 is com.example.update.UpdateStatus.Error -> {
                     if (manual) _statusBanner.value = result.message
@@ -1608,7 +1608,7 @@ class DiyaViewModel(
                 updateSourceInput = updateSourceInput,
             )
             if (updateSourceInput != null) {
-                _statusBanner.value = "Update source save ho gaya!"
+                _statusBanner.value = "Update source saved!"
             }
         }
     }
@@ -1622,8 +1622,8 @@ class DiyaViewModel(
         viewModelScope.launch {
             val res = appUpdater.publishReleaseMetadata(versionCode, versionName, apkUrl, changelog)
             _statusBanner.value = res.fold(
-                onSuccess = { "Update v$versionName sab devices ke liye push ho gaya!" },
-                onFailure = { "Cloud push fail hua: ${it.localizedMessage ?: "Sign in check karo"}" },
+                onSuccess = { "Update v$versionName pushed to all devices!" },
+                onFailure = { "Cloud push failed: ${it.localizedMessage ?: "Check your sign-in status"}" },
             )
         }
     }
@@ -1646,7 +1646,8 @@ class DiyaViewModel(
         val note = _lastActionNote.value ?: return
         if (note.contains("Contacts permission", ignoreCase = true) ||
             note.contains("Phone Call permission", ignoreCase = true) ||
-            note.contains("Answer / Cut Call", ignoreCase = true)
+            note.contains("Answer / Cut Call", ignoreCase = true) ||
+            note.contains("Answer / End Call", ignoreCase = true)
         ) {
             _lastActionNote.value = "Call & Contacts permission active!"
             _statusBanner.value = "Call & Contacts ready!"
@@ -1709,7 +1710,7 @@ class DiyaViewModel(
         if (attachedImageUri == null && isPendingCallFresh) {
             if (DiyaWakeSleepHelper.isSkipReplyPhrase(effectiveText)) {
                 clearPendingCall()
-                val cancelMsg = "Theek hai, call cancel kar di."
+                val cancelMsg = "Okay, call canceled."
                 _lastReply.value = cancelMsg
                 _lastActionNote.value = "Call cancelled"
                 if (speakReply) engineHub.speak(cancelMsg, cfg.personaVoice, TtsEngineMode.safeFrom(cfg.ttsEngine), cfg.preferredLanguage)
@@ -1723,7 +1724,7 @@ class DiyaViewModel(
                 clearPendingCall()
                 clearPendingReply()
                 val directCallPlan = DiyaActionPlan(
-                    reply = if (useWhatsApp) "$targetName ko WhatsApp call laga rahi hoon!" else "$targetName ko call laga rahi hoon!",
+                    reply = if (useWhatsApp) "Calling $targetName on WhatsApp!" else "Calling $targetName!",
                     actionType = if (useWhatsApp) "WHATSAPP_CALL" else "DIAL_NUMBER",
                     actionTarget = targetName,
                     engineUsed = "Diya Instant Call",
@@ -1732,7 +1733,7 @@ class DiyaViewModel(
                     val actionNote = handleActionPlan(directCallPlan, cfg, macros.value)
                     val effectiveReply = if (
                         actionNote != null &&
-                        ("nahi mila" in actionNote || "permission" in actionNote || "Kis contact" in actionNote || "kis contact" in actionNote.lowercase())
+                        ("nahi mila" in actionNote || "not found" in actionNote.lowercase() || "permission" in actionNote.lowercase() || "Kis contact" in actionNote || "which contact" in actionNote.lowercase() || "kis contact" in actionNote.lowercase())
                     ) {
                         actionNote
                     } else {
@@ -1760,7 +1761,7 @@ class DiyaViewModel(
         if (attachedImageUri == null && isPendingFresh && pendingNotif != null) {
             if (DiyaWakeSleepHelper.isSkipReplyPhrase(effectiveText)) {
                 clearPendingReply()
-                val msg = "Theek hai, reply nahi bheja."
+                val msg = "Okay, reply skipped."
                 _lastReply.value = msg
                 _lastActionNote.value = "Reply skipped"
                 if (speakReply) engineHub.speak(msg, cfg.personaVoice, TtsEngineMode.safeFrom(cfg.ttsEngine), cfg.preferredLanguage)
@@ -1773,7 +1774,7 @@ class DiyaViewModel(
                 val sent = DiyaNotificationListener.replyToNotification(appContext, pendingNotif.key, body)
                 if (sent) {
                     clearPendingReply()
-                    val okMsg = "${pendingNotif.title} ko reply bhej diya: $body"
+                    val okMsg = "Replied to ${pendingNotif.title}: $body"
                     _lastReply.value = okMsg
                     _lastActionNote.value = "Replied to ${pendingNotif.title}"
                     viewModelScope.launch(Dispatchers.IO) {
@@ -1796,7 +1797,7 @@ class DiyaViewModel(
             _isSending.value = false
         }
 
-        val promptText = effectiveText.ifBlank { "Is photo me kya dikh raha hai? Hinglish me samjhao." }
+        val promptText = effectiveText.ifBlank { "What is in this photo? Explain briefly." }
         if (fromVoice) {
             _liveUserTranscript.value = promptText
         } else {
@@ -1831,7 +1832,7 @@ class DiyaViewModel(
                     val effectiveReply = if (
                         fastPlan.actionType in listOf("DIAL_NUMBER", "WHATSAPP_CALL") &&
                         actionNote != null &&
-                        ("nahi mila" in actionNote || "permission" in actionNote || "Kis contact" in actionNote || "kis contact" in actionNote.lowercase())
+                        ("nahi mila" in actionNote || "not found" in actionNote.lowercase() || "permission" in actionNote.lowercase() || "Kis contact" in actionNote || "which contact" in actionNote.lowercase() || "kis contact" in actionNote.lowercase())
                     ) {
                         actionNote
                     } else {
@@ -1856,7 +1857,7 @@ class DiyaViewModel(
                     throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "Fast-path action failed", e)
-                    _assistantError.value = e.localizedMessage ?: "Action fail ho gaya."
+                    _assistantError.value = e.localizedMessage ?: "Action failed."
                 } finally {
                     _isSending.value = false
                 }
@@ -2019,7 +2020,7 @@ class DiyaViewModel(
                 val coercedPlan = coerceCallActionPlanIfNeeded(promptText, rawPlan, cfg)
                 val plan = if (DiyaAiEngine.shouldForceAutonomousTask(promptText, coercedPlan)) {
                     coercedPlan.copy(
-                        reply = "Abhi khud screen dekh kar kar rahi hoon!",
+                        reply = "Checking your screen and doing it now!",
                         actionType = "AUTONOMOUS_PHONE_TASK",
                         actionValue = promptText,
                     )
@@ -2050,7 +2051,7 @@ class DiyaViewModel(
                 val finalReply = if (
                     resolvedPlan.actionType in listOf("DIAL_NUMBER", "WHATSAPP_CALL") &&
                     actionNote != null &&
-                    ("nahi mila" in actionNote || "permission" in actionNote || "Kis contact" in actionNote || "kis contact" in actionNote.lowercase())
+                    ("nahi mila" in actionNote || "not found" in actionNote.lowercase() || "permission" in actionNote.lowercase() || "Kis contact" in actionNote || "which contact" in actionNote.lowercase() || "kis contact" in actionNote.lowercase())
                 ) {
                     actionNote
                 } else {
@@ -2082,7 +2083,7 @@ class DiyaViewModel(
                 }
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "AI generation timed out", e)
-                val msg = "Server response mein time lag raha hai — ek baar phir bolo."
+                val msg = "The server is taking too long to respond — please try again."
                 _assistantError.value = msg
                 if (speakReply) {
                     engineHub.speak(
@@ -2100,31 +2101,31 @@ class DiyaViewModel(
                 val lower = rawMsg.lowercase()
                 val uiMsg = when {
                     "app check" in lower || "403" in lower || "permission" in lower || "unauthenticated" in lower ->
-                        "Cloud access pending — Settings mein Gemini API key dalein (Maya Turbo speed ke liye)."
+                        "Cloud access pending — add a Gemini API key in Settings for instant voice."
                     "key" in lower || "401" in lower || "api_key" in lower ->
-                        "Gemini API key check karo Boss."
+                        "Please check your Gemini API key in Settings."
                     "429" in lower || "quota" in lower || "rate limit" in lower || "resource exhausted" in lower ||
                         "load" in lower || "high demand" in lower || "overloaded" in lower || "503" in lower ->
-                        "Server par abhi load zyada hai — ek second baad phir try karein."
+                        "The server is busy right now — please try again in a moment."
                     "timeout" in lower || "timed out" in lower || "connect" in lower ||
                         "unknownhost" in lower || "socket" in lower ->
-                        "Server se response aane mein time lag raha hai — ek baar phir bolo."
-                    else -> "Abhi response nahi mil paya — ek baar phir try karein."
+                        "The server is taking too long to respond — please try again."
+                    else -> "Could not get a response — please try again."
                 }
                 _assistantError.value = uiMsg
                 if (speakReply) {
                     val spokenNotice = when {
                         "app check" in lower || "403" in lower || "permission" in lower || "unauthenticated" in lower ->
-                            "Settings mein apni Gemini API key dalein, Maya voice turant chalegi."
+                            "Add your Gemini API key in Settings for instant voice."
                         "key" in lower || "401" in lower || "api_key" in lower ->
-                            "Gemini API key check karo Boss."
+                            "Please check your Gemini API key."
                         "429" in lower || "quota" in lower || "rate limit" in lower || "resource exhausted" in lower ||
                             "load" in lower || "high demand" in lower || "overloaded" in lower || "503" in lower ->
-                            "Server par abhi load zyada hai, ek second baad phir bolo."
+                            "The server is busy, please try again in a second."
                         "timeout" in lower || "timed out" in lower || "connect" in lower ||
                             "unknownhost" in lower || "socket" in lower ->
-                            "Server response aane mein time lag raha hai, ek baar phir bolo."
-                        else -> "Ek baar phir bolo Boss."
+                            "The server took too long to respond, please try again."
+                        else -> "Please say that again."
                     }
                     engineHub.speak(
                         text = spokenNotice,
@@ -2204,9 +2205,9 @@ class DiyaViewModel(
             pendingCallIsWhatsApp = parsed.isWhatsApp
             return plan.copy(
                 reply = if (parsed.isWhatsApp) {
-                    "WhatsApp par kisko call lagani hai? Naam ya number bolo."
+                    "Who should I call on WhatsApp? Say a name or number."
                 } else {
-                    "Kisko call lagani hai? Naam ya number bolo."
+                    "Who should I call? Say a name or number."
                 },
                 actionType = "NONE",
                 actionTarget = "",
@@ -2216,7 +2217,7 @@ class DiyaViewModel(
         clearPendingReply()
         clearPendingCall()
         return plan.copy(
-            reply = if (parsed.isWhatsApp) "$resolvedTarget ko WhatsApp call laga rahi hoon!" else "$resolvedTarget ko call laga rahi hoon!",
+            reply = if (parsed.isWhatsApp) "Calling $resolvedTarget on WhatsApp!" else "Calling $resolvedTarget!",
             actionType = if (parsed.isWhatsApp) "WHATSAPP_CALL" else "DIAL_NUMBER",
             actionTarget = if (parsed.isVideo) "video $resolvedTarget" else resolvedTarget,
             actionValue = "",
@@ -2282,83 +2283,83 @@ class DiyaViewModel(
                 )
             }
             norm in setOf("volume up", "volume badhao", "awaaz badhao", "sound badhao", "आवाज़ बढ़ाओ") -> {
-                DiyaActionPlan(reply = "Awaaz badha di!", actionType = "VOLUME_UP", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Volume increased!", actionType = "VOLUME_UP", engineUsed = "Diya Instant")
             }
             norm in setOf("volume down", "volume kam karo", "awaaz kam karo", "sound kam karo", "आवाज़ कम करो") -> {
-                DiyaActionPlan(reply = "Awaaz kam kar di!", actionType = "VOLUME_DOWN", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Volume decreased!", actionType = "VOLUME_DOWN", engineUsed = "Diya Instant")
             }
             norm in setOf("volume mute", "mute volume", "awaaz band karo", "sound mute karo") -> {
-                DiyaActionPlan(reply = "Sound mute kar diya!", actionType = "VOLUME_MUTE", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Audio muted!", actionType = "VOLUME_MUTE", engineUsed = "Diya Instant")
             }
             norm in setOf("volume full", "volume max", "full volume", "फुल वॉल्यूम") -> {
-                DiyaActionPlan(reply = "Volume full kar diya!", actionType = "VOLUME_MAX", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Volume set to max!", actionType = "VOLUME_MAX", engineUsed = "Diya Instant")
             }
             (norm.contains("flashlight") || norm.contains("torch") || norm.contains("टॉर्च") || norm.contains("फ्लैशलाइट")) &&
                 (norm.contains(" on") || norm.contains("chalu") || norm.contains("jalao") || norm.contains("चालू") || norm.endsWith("on")) -> {
-                DiyaActionPlan(reply = "Flashlight ON kar di!", actionType = "TORCH_ON", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Flashlight ON!", actionType = "TORCH_ON", engineUsed = "Diya Instant")
             }
             (norm.contains("flashlight") || norm.contains("torch") || norm.contains("टॉर्च") || norm.contains("फ्लैशलाइट")) &&
                 (norm.contains("off") || norm.contains("band") || norm.contains("bujhao") || norm.contains("बंद")) -> {
-                DiyaActionPlan(reply = "Flashlight OFF kar di!", actionType = "TORCH_OFF", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Flashlight OFF!", actionType = "TORCH_OFF", engineUsed = "Diya Instant")
             }
             norm.contains("stopwatch") && (norm.contains("start") || norm.contains("chalu") || norm.contains("shuru") || norm.contains("लगा") || norm.contains("चालू")) -> {
-                DiyaActionPlan(reply = "Stopwatch chalu kar di!", actionType = "START_STOPWATCH", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Stopwatch started!", actionType = "START_STOPWATCH", engineUsed = "Diya Instant")
             }
             norm.contains("stopwatch") && (norm.contains("stop") || norm.contains("rok") || norm.contains("band") || norm.contains("पॉज़")) -> {
-                DiyaActionPlan(reply = "Stopwatch rok di!", actionType = "STOP_STOPWATCH", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Stopwatch stopped!", actionType = "STOP_STOPWATCH", engineUsed = "Diya Instant")
             }
             norm.contains("stopwatch") && norm.contains("reset") -> {
-                DiyaActionPlan(reply = "Stopwatch reset kar di!", actionType = "RESET_STOPWATCH", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Stopwatch reset!", actionType = "RESET_STOPWATCH", engineUsed = "Diya Instant")
             }
             norm.contains("stopwatch") && norm.contains("lap") -> {
-                DiyaActionPlan(reply = "Lap record kar liya!", actionType = "LAP_STOPWATCH", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Lap recorded!", actionType = "LAP_STOPWATCH", engineUsed = "Diya Instant")
             }
             norm in setOf("open camera", "camera kholo", "कैमरा खोलो") -> {
-                DiyaActionPlan(reply = "Camera khol diya!", actionType = "OPEN_CAMERA", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Opening Camera!", actionType = "OPEN_CAMERA", engineUsed = "Diya Instant")
             }
             norm in setOf("open calculator", "calculator kholo", "कैलकुलेटर खोलो") -> {
-                DiyaActionPlan(reply = "Calculator khol diya!", actionType = "OPEN_CALCULATOR", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Opening Calculator!", actionType = "OPEN_CALCULATOR", engineUsed = "Diya Instant")
             }
             norm in setOf("open calendar", "calendar kholo", "कैलेंडर खोलो") -> {
-                DiyaActionPlan(reply = "Calendar khol diya!", actionType = "OPEN_CALENDAR", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Opening Calendar!", actionType = "OPEN_CALENDAR", engineUsed = "Diya Instant")
             }
             norm in setOf("open youtube", "youtube kholo", "यूट्यूब खोलो") -> {
-                DiyaActionPlan(reply = "YouTube khol rahi hoon!", actionType = "OPEN_APP", actionTarget = "YouTube", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Opening YouTube!", actionType = "OPEN_APP", actionTarget = "YouTube", engineUsed = "Diya Instant")
             }
             norm in setOf("open whatsapp", "whatsapp kholo", "व्हाट्सएप खोलो") -> {
-                DiyaActionPlan(reply = "WhatsApp khol rahi hoon!", actionType = "OPEN_APP", actionTarget = "WhatsApp", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Opening WhatsApp!", actionType = "OPEN_APP", actionTarget = "WhatsApp", engineUsed = "Diya Instant")
             }
             norm in setOf("open web studio", "web studio kholo", "website studio kholo", "coding studio kholo") -> {
-                DiyaActionPlan(reply = "Website Studio khol diya!", actionType = "OPEN_WEB_STUDIO", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Opening Website Studio!", actionType = "OPEN_WEB_STUDIO", engineUsed = "Diya Instant")
             }
             norm in setOf("open marketing", "marketing kholo", "marketing studio kholo", "marketing lab kholo") -> {
-                DiyaActionPlan(reply = "Marketing Studio khol diya!", actionType = "OPEN_MARKETING_STUDIO", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Opening Marketing Studio!", actionType = "OPEN_MARKETING_STUDIO", engineUsed = "Diya Instant")
             }
             norm in setOf("open browser", "browser kholo", "smart browser kholo", "google kholo") -> {
-                DiyaActionPlan(reply = "Smart Browser khol diya!", actionType = "OPEN_URL", actionTarget = "https://www.google.com", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Opening Smart Browser!", actionType = "OPEN_URL", actionTarget = "https://www.google.com", engineUsed = "Diya Instant")
             }
             norm in setOf("open settings", "settings kholo", "सेटिंग्स खोलो") -> {
-                DiyaActionPlan(reply = "Settings khol di!", actionType = "OPEN_SETTINGS_TAB", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Opening Settings!", actionType = "OPEN_SETTINGS_TAB", engineUsed = "Diya Instant")
             }
             norm in setOf("open chat", "chat kholo") -> {
-                DiyaActionPlan(reply = "Chat khol diya!", actionType = "OPEN_CHAT_TAB", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Opening Chat!", actionType = "OPEN_CHAT_TAB", engineUsed = "Diya Instant")
             }
             norm in setOf("take screenshot", "screenshot lo", "स्क्रीनशॉट लो", "screenshot") -> {
-                DiyaActionPlan(reply = "Screenshot le rahi hoon!", actionType = "TAKE_SCREENSHOT", actionTarget = "save", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Taking screenshot!", actionType = "TAKE_SCREENSHOT", actionTarget = "save", engineUsed = "Diya Instant")
             }
             (norm.contains("screen recording") || norm.contains("स्क्रीन रिकॉर्डिंग")) &&
                 (norm.contains("stop") || norm.contains("band") || norm.contains("rok") || norm.contains("बंद")) -> {
-                DiyaActionPlan(reply = "Screen recording band kar rahi hoon!", actionType = "STOP_SCREEN_RECORDING", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Stopping screen recording!", actionType = "STOP_SCREEN_RECORDING", engineUsed = "Diya Instant")
             }
             (norm.contains("screen recording") || norm.contains("स्क्रीन रिकॉर्डिंग")) &&
                 (norm.contains("start") || norm.contains("chalu") || norm.contains("shuru") || norm.contains("on") || norm.contains("चालू")) -> {
-                DiyaActionPlan(reply = "Screen recording chalu kar rahi hoon!", actionType = "START_SCREEN_RECORDING", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Starting screen recording!", actionType = "START_SCREEN_RECORDING", engineUsed = "Diya Instant")
             }
             norm in setOf("ruko", "chup", "chup raho", "bas karo", "band karo", "stop speaking", "stop", "quiet", "रुको", "चुप", "बंद करो") -> {
                 stopAutonomousTask()
                 engineHub.stopSpeaking()
                 liveSession.interruptPlayback()
-                DiyaActionPlan(reply = "Theek hai, ruk gayi. Bolo ab kya karna hai?", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Okay, stopped. What would you like to do next?", engineUsed = "Diya Instant")
             }
             DiyaWakeSleepHelper.parseUiNavigationCommand(rawText, cfg.assistantName) != null -> {
                 when (val nav = DiyaWakeSleepHelper.parseUiNavigationCommand(rawText, cfg.assistantName)!!) {
@@ -2391,14 +2392,14 @@ class DiyaViewModel(
             DiyaWakeSleepHelper.parseActiveCallAction(rawText, cfg.assistantName) != null -> {
                 val act = DiyaWakeSleepHelper.parseActiveCallAction(rawText, cfg.assistantName)!!
                 val replyMsg = when (act) {
-                    "ANSWER_CALL" -> "Call utha rahi hoon!"
-                    "END_CALL" -> "Call kaat rahi hoon!"
-                    "CALL_SPEAKER_ON" -> "Speakerphone ON kar rahi hoon!"
-                    "CALL_SPEAKER_OFF" -> "Speakerphone OFF kar rahi hoon!"
-                    "CALL_MUTE" -> "Call mic mute kar diya!"
-                    "CALL_UNMUTE" -> "Call mic unmute kar diya!"
-                    "ENABLE_AUTO_ANSWER" -> "Auto-Answer ON kar diya! Ab incoming call ${cfg.autoAnswerDelaySec} second me khud utha lungi."
-                    "DISABLE_AUTO_ANSWER" -> "Auto-Answer band kar diya."
+                    "ANSWER_CALL" -> "Answering the call!"
+                    "END_CALL" -> "Ending the call!"
+                    "CALL_SPEAKER_ON" -> "Turning speakerphone ON!"
+                    "CALL_SPEAKER_OFF" -> "Turning speakerphone OFF!"
+                    "CALL_MUTE" -> "Call mic muted!"
+                    "CALL_UNMUTE" -> "Call mic unmuted!"
+                    "ENABLE_AUTO_ANSWER" -> "Auto-Answer ON! I will answer incoming calls after ${cfg.autoAnswerDelaySec} seconds."
+                    "DISABLE_AUTO_ANSWER" -> "Auto-Answer turned OFF."
                     else -> "Done!"
                 }
                 DiyaActionPlan(reply = replyMsg, actionType = act, engineUsed = "Diya Instant Call Control")
@@ -2412,7 +2413,7 @@ class DiyaViewModel(
                 )
                 if (resolvedTarget.isBlank()) {
                     DiyaActionPlan(
-                        reply = "Kisko '${c.messageBody}' bhej kar call lagani hai? Naam ya number bolo.",
+                        reply = "Who should I send '${c.messageBody}' to and call? Say a name or number.",
                         actionType = "NONE",
                         engineUsed = "Diya Instant Call Prompt",
                     )
@@ -2437,7 +2438,7 @@ class DiyaViewModel(
                         actionExecutor.execute(callPlan, cfg) { url -> openBrowser(url) }
                     }
                     DiyaActionPlan(
-                        reply = "Theek hai! $resolvedTarget ko '${c.messageBody}' bhej rahi hoon aur turant call bhi laga rahi hoon!",
+                        reply = "Got it! Sending '${c.messageBody}' to $resolvedTarget and calling right away!",
                         actionType = "NONE",
                         engineUsed = "Diya Compound Msg+Call",
                     )
@@ -2458,7 +2459,7 @@ class DiyaViewModel(
                 com.example.data.DiyaSessionMemory.recordMessage(em.body)
                 val subj = em.subject.ifBlank { "Message from Diya" }
                 DiyaActionPlan(
-                    reply = "$resolvedRecipient ko email likh kar send kar rahi hoon!",
+                    reply = "Writing and sending email to $resolvedRecipient!",
                     actionType = "SEND_EMAIL",
                     actionTarget = resolvedRecipient,
                     actionValue = "$subj|${em.body}",
@@ -2474,9 +2475,9 @@ class DiyaViewModel(
                     promptText = task.prompt,
                     shouldDownload = task.shouldDownload,
                 )
-                val dlTail = if (task.shouldDownload) " aur Download bhi kar dungi" else ""
+                val dlTail = if (task.shouldDownload) " and downloading the result" else ""
                 DiyaActionPlan(
-                    reply = "${task.appName} khol kar '${task.prompt}' likh rahi hoon, send karungi$dlTail!",
+                    reply = "Opening ${task.appName}, entering '${task.prompt}', sending it$dlTail!",
                     actionType = "OPEN_APP",
                     actionTarget = task.appName,
                     actionValue = task.prompt,
@@ -2493,7 +2494,7 @@ class DiyaViewModel(
                 if (target.isNotBlank()) com.example.data.DiyaSessionMemory.recordContact(target)
                 com.example.data.DiyaSessionMemory.recordMessage(body)
                 DiyaActionPlan(
-                    reply = "$target ko WhatsApp message bhej rahi hoon: $body",
+                    reply = "Sending WhatsApp message to $target: $body",
                     actionType = "WHATSAPP_SEND_MESSAGE",
                     actionTarget = target,
                     actionValue = body,
@@ -2516,21 +2517,21 @@ class DiyaViewModel(
                 when {
                     resolvedTarget.isBlank() -> DiyaActionPlan(
                         reply = if (parsed.isWhatsApp) {
-                            "WhatsApp par kisko call lagani hai? Naam ya number bolo."
+                            "Who should I call on WhatsApp? Say a name or number."
                         } else {
-                            "Kisko call lagani hai? Naam ya number bolo."
+                            "Who should I call? Say a name or number."
                         },
                         actionType = "NONE",
                         engineUsed = "Diya Instant Call Prompt",
                     )
                     parsed.isWhatsApp -> DiyaActionPlan(
-                        reply = "$resolvedTarget ko WhatsApp call laga rahi hoon!",
+                        reply = "Calling $resolvedTarget on WhatsApp!",
                         actionType = "WHATSAPP_CALL",
                         actionTarget = if (parsed.isVideo) "video $resolvedTarget" else resolvedTarget,
                         engineUsed = "Diya Instant Call",
                     )
                     else -> DiyaActionPlan(
-                        reply = "$resolvedTarget ko call laga rahi hoon!",
+                        reply = "Calling $resolvedTarget!",
                         actionType = "DIAL_NUMBER",
                         actionTarget = resolvedTarget,
                         engineUsed = "Diya Instant Call",
@@ -2542,7 +2543,7 @@ class DiyaViewModel(
                 val secs = actionExecutor.parseTimerSeconds(rawText)
                 val label = if (secs >= 60 && secs % 60 == 0) "${secs / 60} minute" else "$secs seconds"
                 DiyaActionPlan(
-                    reply = "$label ka timer laga diya!",
+                    reply = "Timer set for $label!",
                     actionType = "SET_TIMER",
                     actionTarget = "Diya Timer",
                     actionValue = secs.toString(),
@@ -2554,7 +2555,7 @@ class DiyaViewModel(
                 val (hr, min) = actionExecutor.parseAlarmHourMinute(rawText)
                 val hhmm = "%02d:%02d".format(hr, min)
                 DiyaActionPlan(
-                    reply = "$hhmm ka alarm set kar diya!",
+                    reply = "Alarm set for $hhmm!",
                     actionType = "SET_ALARM",
                     actionTarget = hhmm,
                     actionValue = "Diya Alarm",
@@ -2563,20 +2564,20 @@ class DiyaViewModel(
             }
             norm in setOf("gana bajao", "gaana bajao", "play music", "play song", "music chalao", "गाना बजाओ", "म्यूजिक चलाओ") -> {
                 DiyaActionPlan(
-                    reply = "${cfg.favouriteSong} baja rahi hoon!",
+                    reply = "Playing ${cfg.favouriteSong}!",
                     actionType = "PLAY_MUSIC",
                     actionTarget = cfg.favouriteSong,
                     engineUsed = "Diya Instant",
                 )
             }
             norm in setOf("wifi settings", "wifi kholo", "वाईफाई खोलो") -> {
-                DiyaActionPlan(reply = "Wi-Fi settings khol di!", actionType = "OPEN_WIFI_SETTINGS", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Opening Wi-Fi settings!", actionType = "OPEN_WIFI_SETTINGS", engineUsed = "Diya Instant")
             }
             norm in setOf("bluetooth settings", "bluetooth kholo", "ब्लूटूथ खोलो") -> {
-                DiyaActionPlan(reply = "Bluetooth settings khol di!", actionType = "OPEN_BLUETOOTH_SETTINGS", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Opening Bluetooth settings!", actionType = "OPEN_BLUETOOTH_SETTINGS", engineUsed = "Diya Instant")
             }
             norm in setOf("hotspot settings", "hotspot kholo", "हॉटस्पॉट खोलो") -> {
-                DiyaActionPlan(reply = "Hotspot settings khol di!", actionType = "OPEN_HOTSPOT_SETTINGS", engineUsed = "Diya Instant")
+                DiyaActionPlan(reply = "Opening Hotspot settings!", actionType = "OPEN_HOTSPOT_SETTINGS", engineUsed = "Diya Instant")
             }
             (norm.contains("website") || norm.contains("web app") || norm.contains("landing page") || norm.contains("वेबसाइट")) &&
                 (norm.contains("banao") || norm.contains("bana") || norm.contains("create") || norm.contains("build") || norm.contains("make") || norm.contains("design") || norm.contains("बनाओ") || norm.contains("बना")) &&
@@ -2587,7 +2588,7 @@ class DiyaViewModel(
                     else -> "HTML"
                 }
                 DiyaActionPlan(
-                    reply = "Bilkul! Main khud internal prompt likh kar abhi website banana shuru kar rahi hoon!",
+                    reply = "Sure! Drafting the architecture prompt and starting your website build right now!",
                     actionType = "BUILD_WEBSITE",
                     actionTarget = targetStack,
                     actionValue = rawText.trim(),
@@ -2649,7 +2650,7 @@ class DiyaViewModel(
                     ReminderReceiver.schedule(appContext, id, title, due, "${cfg.assistantName} Reminder")
                     "Reminder set ($noteLabel): $title"
                 } else {
-                    "Reminder save nahi ho paaya"
+                    "Could not save reminder"
                 }
             }
             "SET_TIMER" -> {
@@ -2665,51 +2666,51 @@ class DiyaViewModel(
                 val stack = WebStack.safeFrom(plan.actionTarget)
                 val sitePrompt = plan.actionValue.ifBlank { plan.reply }
                 generateOrEditWebProject(sitePrompt, stack, isEdit = false)
-                "Website Studio khol kar ${stack.label} bana rahi hoon..."
+                "Opening Website Studio to build ${stack.label}..."
             }
             "EDIT_WEBSITE" -> {
                 val editPrompt = plan.actionValue.ifBlank { plan.reply }
                 val stack = WebStack.safeFrom(_activeWebProject.value?.stack ?: plan.actionTarget)
                 generateOrEditWebProject(editPrompt, stack, isEdit = _activeWebProject.value != null)
-                "Website Studio me edit apply kar rahi hoon..."
+                "Applying edit in Website Studio..."
             }
             "BROWSE_AND_READ" -> {
                 val target = plan.actionTarget.ifBlank { plan.actionValue }
-                val question = plan.actionValue.ifBlank { "Is page ka crisp summary aur main points batao" }
+                val question = plan.actionValue.ifBlank { "Give a crisp summary and main points of this page" }
                 openBrowser(target, autoQuestion = question)
-                "Smart Browser khol kar page read kar rahi hoon..."
+                "Opening Smart Browser to read the page..."
             }
             "MARKETING_GENERATE" -> {
                 val cType = plan.actionTarget.ifBlank { "Social & Reels" }
                 val biz = plan.actionValue.ifBlank { plan.reply }
                 generateMarketingCampaign(biz, cType, cfg.preferredLanguage)
-                "Marketing Studio me campaign taiyaar kar rahi hoon..."
+                "Preparing campaign in Marketing Studio..."
             }
             "OPEN_WEB_STUDIO" -> {
                 openWebStudio()
-                "Website & Code Studio khol diya"
+                "Opened Website & Code Studio"
             }
             "OPEN_MARKETING_STUDIO" -> {
                 openMarketingHub()
-                "Marketing Lab khol diya"
+                "Opened Marketing Lab"
             }
             "OPEN_CHAT_TAB" -> {
                 navigateToTab("chat")
-                "Diya Chat khol diya"
+                "Opened Diya Chat"
             }
             "OPEN_MEMORY_TAB" -> {
                 navigateToTab("memory")
-                "Yaadein & Tasks khol diya"
+                "Opened Memory & Tasks"
             }
             "OPEN_SETTINGS_TAB" -> {
                 navigateToTab("settings")
-                "Settings khol di"
+                "Opened Settings"
             }
             "ADD_RULE" -> {
                 val rule = plan.ruleText.ifBlank { plan.actionValue }.trim()
                 if (rule.isNotBlank()) {
                     localPrefs.addCustomRule(rule)
-                    "Naya rule save ho gaya: $rule"
+                    "New rule saved: $rule"
                 } else null
             }
             "RUN_MACRO" -> {
@@ -2725,7 +2726,7 @@ class DiyaViewModel(
                         openAppByName = { app -> actionExecutor.openAppByName(app) },
                     )
                 } else {
-                    "Shortcut '${plan.actionTarget}' nahi mila"
+                    "Shortcut '${plan.actionTarget}' not found"
                 }
             }
             "TAKE_SCREENSHOT" -> takeScreenshotAndMaybeAnalyze(
@@ -2733,12 +2734,12 @@ class DiyaViewModel(
             )
             "START_SCREEN_RECORDING" -> {
                 requestStartScreenRecording()
-                "Screen recording shuru karne ke liye permission dialog dikhaya gaya hai."
+                "Permission dialog shown to start screen recording."
             }
             "AUTONOMOUS_PHONE_TASK" -> {
                 val goal = plan.actionValue.ifBlank { plan.actionTarget }
                 triggerAutonomousPhoneTask(goal)
-                "Screen monitor active — poora kaam khatam hone tak chal raha hai: $goal"
+                "Screen monitor active — working until finished: $goal"
             }
             "CHATGPT_IMAGE" -> generateImageAction(
                 prompt = plan.actionValue.ifBlank { plan.actionTarget },
@@ -2757,16 +2758,16 @@ class DiyaViewModel(
                 val min = parts.getOrNull(1)?.trim()?.toIntOrNull()?.coerceIn(0, 59) ?: 0
                 val prompt = plan.actionValue.ifBlank { cfg.wakeupCustomPrompt }
                 saveWakeupRoutine(true, hr, min, prompt)
-                "Roz %02d:%02d ka wake-up analysis set ho gaya!".format(hr, min)
+                "Daily wake-up briefing set for %02d:%02d!".format(hr, min)
             }
             "GO_TO_SLEEP" -> {
                 clearPendingReply()
                 DiyaForegroundService.setSleeping(true)
-                "Standby • 'Hey ${cfg.assistantName}' bol kar jagao"
+                "Standby • Say 'Hey ${cfg.assistantName}' to wake"
             }
             "WAKE_UP" -> {
                 DiyaForegroundService.setSleeping(false)
-                "Main jaag gayi!"
+                "I'm awake!"
             }
             "REPLY_NOTIFICATION" -> {
                 val target = DiyaNotificationListener.findLatestReplyable(plan.actionTarget.ifBlank { null })
@@ -2775,9 +2776,9 @@ class DiyaViewModel(
                     DiyaNotificationListener.replyToNotification(appContext, target.key, body)
                 ) {
                     clearPendingReply()
-                    "${target.title} ko reply bhej diya: $body"
+                    "Replied to ${target.title}: $body"
                 } else {
-                    "Abhi koi replyable message nahi mila."
+                    "No replyable message found right now."
                 }
             }
             "ENABLE_AUTO_ANSWER" -> {
@@ -2790,14 +2791,14 @@ class DiyaViewModel(
             }
             "RUN_WAKEUP_ANALYSIS" -> {
                 viewModelScope.launch { runWakeupBriefingAndSpeak() }
-                "Custom analysis shuru kar rahi hoon..."
+                "Running morning briefing..."
             }
             "PHONE_UI_ACTION" -> {
                 when (plan.actionTarget.trim().lowercase()) {
                     "scroll_seq" -> {
                         val steps = plan.actionValue.split(",").filter { it.isNotBlank() }
                         DiyaAccessibilityService.instance?.executeScrollSequence(steps)
-                            ?: "Scroll ke liye Settings me Accessibility Service ON karein."
+                            ?: "Enable Accessibility Service in Settings to scroll."
                     }
                     "tap", "click" -> actionExecutor.smartTapOnScreen(plan.actionValue, cfg, aiEngine)
                     else -> actionExecutor.executePhoneUiAction(plan.actionTarget, plan.actionValue)
@@ -2862,18 +2863,18 @@ class DiyaViewModel(
     fun onScreenCapturePermissionResult(resultCode: Int, data: Intent?) {
         if (resultCode == Activity.RESULT_OK && data != null) {
             DiyaScreenRecordService.start(appContext, resultCode, data)
-            val msg = "Screen recording chalu ho gayi — video Movies/Diya Gallery me save hogi!"
+            val msg = "Screen recording started — video will save to Movies/Diya in Gallery!"
             _lastActionNote.value = msg
             _statusBanner.value = msg
             speakLine(msg)
         } else {
-            _statusBanner.value = "Screen recording permission cancel kar di gayi."
+            _statusBanner.value = "Screen recording permission canceled."
         }
     }
 
     fun stopScreenRecording() {
         DiyaScreenRecordService.stop(appContext)
-        val msg = "Screen recording band kar di aur Gallery me save ho gayi!"
+        val msg = "Screen recording stopped and saved to Gallery!"
         _lastActionNote.value = msg
         _statusBanner.value = msg
         speakLine(msg)
@@ -2926,7 +2927,7 @@ class DiyaViewModel(
 
     suspend fun runAutonomousPhoneTask(goal: String): String {
         val svc = DiyaAccessibilityService.instance
-            ?: return "Phone khud chalane ke liye Settings me Diya Accessibility Service ON karein."
+            ?: return "Enable Diya Accessibility Service in Settings for autonomous phone control."
         val cfg = config.value
         val goalLower = goal.lowercase()
         val isCallGoal = "call" in goalLower || "कॉल" in goalLower || "phone" in goalLower || "फोन" in goalLower
@@ -2936,7 +2937,7 @@ class DiyaViewModel(
         com.example.automation.DiyaGlowOverlayManager.setPinnedTask(true)
         com.example.automation.DiyaGlowOverlayManager.show(
             mode = com.example.automation.DiyaGlowMode.WORKING,
-            statusText = "Kaam shuru: ${goal.take(36)}",
+            statusText = "Starting: ${goal.take(36)}",
             onDismiss = { stopAutonomousTask() },
         )
 
@@ -2944,7 +2945,7 @@ class DiyaViewModel(
         for (stepIdx in 0 until 45) {
             currentCoroutineContext().ensureActive()
             if (isCallGoal && com.example.automation.DiyaCallManager.callState.value.phase == com.example.automation.CallPhase.OFFHOOK) {
-                return "Call connect ho gaya!"
+                return "Call connected!"
             }
 
             // Ultra-fast (<150ms) deterministic click pass BEFORE slow cloud AI!
@@ -3007,7 +3008,7 @@ class DiyaViewModel(
                     stepHistory += ans
                     waitForScreenChange(svc, tree, maxWaitMs = 1_000L)
                     if (com.example.automation.DiyaCallManager.callState.value.phase == com.example.automation.CallPhase.OFFHOOK) {
-                        return "Call utha liya aur speaker ON kar diya!"
+                        return "Answered call and turned speaker ON!"
                     }
                 }
                 "tap" -> {
@@ -3093,7 +3094,7 @@ class DiyaViewModel(
                         stepHistory += "Blocked early done — retrying call button"
                         delay(600L)
                     } else {
-                        return reason.ifBlank { "Kaam poora ho gaya!" }
+                        return reason.ifBlank { "Task completed!" }
                     }
                 }
                 "fail" -> {
@@ -3105,7 +3106,7 @@ class DiyaViewModel(
                         svc.scrollForward()
                     }
                     if (consecutiveAiFails >= 8) {
-                        return reason.ifBlank { "8 koshish ke baad bhi screen par target button nahi mila — screen check karein." }
+                        return reason.ifBlank { "Could not find target button after 8 attempts — please check the screen." }
                     }
                     delay(450L)
                 }
@@ -3113,13 +3114,13 @@ class DiyaViewModel(
                     consecutiveAiFails++
                     stepHistory += "Unknown step: $tool"
                     if (consecutiveAiFails >= 8) {
-                        return reason.ifBlank { "Step samajh nahi aaya." }
+                        return reason.ifBlank { "Could not understand the next step." }
                     }
                     delay(350L)
                 }
             }
         }
-        return "Task (${stepHistory.size} steps) complete ho gaya!"
+        return "Task complete (${stepHistory.size} steps)!"
         } finally {
             com.example.automation.DiyaGlowOverlayManager.setPinnedTask(false)
             if (!DiyaAccessibilityService.hasActiveWatcher()) {
@@ -3162,7 +3163,7 @@ class DiyaViewModel(
                     paramValue = cleanPrompt,
                     openAppByName = { app -> actionExecutor.openAppByName(app) },
                 )
-                return "ChatGPT app me image request bhej di: $res"
+                return "Sent image request to ChatGPT: $res"
             }
         }
 
@@ -3173,7 +3174,7 @@ class DiyaViewModel(
                 DiyaAccessibilityService.saveBitmapToGallery(appContext, bmp, "Diya_AI_Art")
             }
             _generatedImagePreviewPath.value = savedPath
-            val msgText = "Tumhari image ban gayi hai ($engineLabel) aur Gallery Pictures/Diya me save ho gayi!"
+            val msgText = "Your image is ready ($engineLabel) and saved to Pictures/Diya in Gallery!"
             val uid = _signedInUserId.value
             if (uid != null) {
                 repository.appendMessage("ASSISTANT", msgText, engineLabel, cleanPrompt)
@@ -3188,14 +3189,14 @@ class DiyaViewModel(
             val cm = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("Diya Prompt", cleanPrompt))
             actionExecutor.openAppByName("ChatGPT")
-            return "ChatGPT khol diya aur prompt copy kar diya hai — direct AI image ke liye Settings me Gemini ya OpenAI key lagao, ya ChatGPT ke liye Accessibility ON karein."
+            return "Opened ChatGPT and copied your prompt — add a Gemini or OpenAI key in Settings for direct image generation, or enable Accessibility for ChatGPT."
         }
-        return "Image banane ke liye Settings me Gemini API key ya OpenAI API key lagao (ya ChatGPT app + Accessibility ON karein)."
+        return "Add a Gemini or OpenAI API key in Settings to generate images (or enable Accessibility for ChatGPT)."
     }
 
     suspend fun askChatGptAction(question: String): String {
         val cleanQ = question.trim()
-        if (cleanQ.isEmpty()) return "ChatGPT se kya poochhna hai?"
+        if (cleanQ.isEmpty()) return "What would you like to ask ChatGPT?"
         val hasChatGptApp = runCatching {
             appContext.packageManager.getPackageInfo("com.openai.chatgpt", 0)
         }.isSuccess
@@ -3209,7 +3210,7 @@ class DiyaViewModel(
                     paramValue = cleanQ,
                     openAppByName = { app -> actionExecutor.openAppByName(app) },
                 )
-                return "ChatGPT ka jawab: ${res.take(280)}"
+                return "ChatGPT reply: ${res.take(280)}"
             }
         }
         val plan = aiEngine.generateAssistantReply(
@@ -3240,10 +3241,10 @@ class DiyaViewModel(
             localPrefs.saveWakeupRoutine(enabled, hour, minute, customPrompt)
             if (enabled) {
                 ReminderReceiver.scheduleDailyWakeup(appContext, hour, minute)
-                _statusBanner.value = "Daily wake-up alarm %02d:%02d par set ho gaya!".format(hour, minute)
+                _statusBanner.value = "Daily wake-up alarm set for %02d:%02d!".format(hour, minute)
             } else {
                 ReminderReceiver.cancelDailyWakeup(appContext)
-                _statusBanner.value = "Daily wake-up alarm band kar diya gaya."
+                _statusBanner.value = "Daily wake-up alarm turned off."
             }
         }
     }
@@ -3255,9 +3256,9 @@ class DiyaViewModel(
             try {
                 val cfg = config.value
                 val activeReminders = reminders.value.filter { !it.completed }
-                val remText = if (activeReminders.isEmpty()) "Koi pending reminder nahi."
+                val remText = if (activeReminders.isEmpty()) "No pending reminders."
                 else activeReminders.take(8).joinToString("; ") { it.title }
-                val memText = if (memories.value.isEmpty()) "Koi saved memory nahi."
+                val memText = if (memories.value.isEmpty()) "No saved memories."
                 else memories.value.take(6).joinToString("; ") { "${it.title}: ${it.content}" }
                 val notifText = DiyaNotificationListener.summarizeLatest()
 
@@ -3345,7 +3346,7 @@ Is sab ko analyze karke ${cfg.userDisplayName} ko ek warm, energetic aur useful 
                     engineHub.playSfx(R.raw.sfx_turn_ping)
                     val remainder = DiyaWakeSleepHelper.stripWakePrefix(transcript, cfg.assistantName)
                     if (remainder.isBlank()) {
-                        val wakeMsg = "Haan ${cfg.userDisplayName}, main jaag gayi! Bolo kya kaam hai?"
+                        val wakeMsg = "Yes ${cfg.userDisplayName}, I'm awake! How can I help?"
                         _lastReply.value = wakeMsg
                         liveSession.interruptPlayback()
                         engineHub.speak(wakeMsg, cfg.personaVoice, TtsEngineMode.safeFrom(cfg.ttsEngine), cfg.preferredLanguage)
@@ -3369,7 +3370,7 @@ Is sab ko analyze karke ${cfg.userDisplayName} ko ek warm, energetic aur useful 
                 if (isPendingFresh && pendingNotif != null && plan.actionType == "NONE" && !isCommand) {
                     if (DiyaWakeSleepHelper.isSkipReplyPhrase(transcript)) {
                         clearPendingReply()
-                        val msg = "Theek hai, reply nahi bheja."
+                        val msg = "Okay, reply skipped."
                         _lastReply.value = msg
                         liveSession.interruptPlayback()
                         engineHub.speak(msg, cfg.personaVoice, TtsEngineMode.safeFrom(cfg.ttsEngine), cfg.preferredLanguage)
@@ -3379,7 +3380,7 @@ Is sab ko analyze karke ${cfg.userDisplayName} ko ek warm, energetic aur useful 
                     val body = if (isExplicit) explicitBody else transcript.trim()
                     if (DiyaNotificationListener.replyToNotification(appContext, pendingNotif.key, body)) {
                         clearPendingReply()
-                        val okMsg = "${pendingNotif.title} ko reply bhej diya: $body"
+                        val okMsg = "Replied to ${pendingNotif.title}: $body"
                         _lastReply.value = okMsg
                         _lastActionNote.value = "Replied to ${pendingNotif.title}"
                         liveSession.interruptPlayback()
@@ -3402,7 +3403,7 @@ Is sab ko analyze karke ${cfg.userDisplayName} ko ek warm, energetic aur useful 
                 val finalReply = if (
                     plan.actionType in listOf("DIAL_NUMBER", "WHATSAPP_CALL") &&
                     actionNote != null &&
-                    ("nahi mila" in actionNote || "permission" in actionNote || "Kis contact" in actionNote || "kis contact" in actionNote.lowercase())
+                    ("nahi mila" in actionNote || "not found" in actionNote.lowercase() || "permission" in actionNote.lowercase() || "Kis contact" in actionNote || "which contact" in actionNote.lowercase() || "kis contact" in actionNote.lowercase())
                 ) {
                     actionNote
                 } else {
@@ -3460,7 +3461,7 @@ Is sab ko analyze karke ${cfg.userDisplayName} ko ek warm, energetic aur useful 
 
     fun runMacro(macro: VoiceMacro, paramInput: String) {
         viewModelScope.launch {
-            _statusBanner.value = "'${macro.name}' chala rahi hoon..."
+            _statusBanner.value = "Running '${macro.name}'..."
             val result = DiyaAccessibilityService.runMacroSteps(
                 stepsJson = macro.stepsJson,
                 paramValue = paramInput,
@@ -3483,7 +3484,7 @@ Is sab ko analyze karke ${cfg.userDisplayName} ko ek warm, energetic aur useful 
             val uid = _signedInUserId.value
             if (uid != null) repository.addMacro(name, intent, triggerPhrase, stepsJson)
             else localPrefs.addLocalMacro(name, intent, triggerPhrase, stepsJson)
-            _statusBanner.value = "Shortcut '$name' joda gaya."
+            _statusBanner.value = "Shortcut '$name' added."
         }
     }
 
@@ -3500,7 +3501,7 @@ Is sab ko analyze karke ${cfg.userDisplayName} ko ek warm, energetic aur useful 
             val uid = _signedInUserId.value
             if (uid != null) repository.addMemory(title, content, category, importance)
             else localPrefs.addLocalMemory(title, content, category, importance)
-            _statusBanner.value = "Yaad save ho gayi."
+            _statusBanner.value = "Memory saved."
         }
     }
 
@@ -3523,7 +3524,7 @@ Is sab ko analyze karke ${cfg.userDisplayName} ko ek warm, energetic aur useful 
             }
             if (id != null) {
                 ReminderReceiver.schedule(appContext, id, title, due, notes)
-                _statusBanner.value = "Reminder set ($minutesFromNow min me)."
+                _statusBanner.value = "Reminder set (in $minutesFromNow min)."
             }
         }
     }
@@ -3547,7 +3548,7 @@ Is sab ko analyze karke ${cfg.userDisplayName} ko ek warm, energetic aur useful 
     fun addCustomRule(rule: String) {
         viewModelScope.launch {
             localPrefs.addCustomRule(rule)
-            _statusBanner.value = "Rule save ho gaya."
+            _statusBanner.value = "Rule saved."
         }
     }
 

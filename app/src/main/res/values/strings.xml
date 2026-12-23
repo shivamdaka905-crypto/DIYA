@@ -3,10 +3,10 @@
     <string name="accessibility_service_description">Allows Diya to read visible screen text, send WhatsApp voice notes and messages hands-free, and run voice shortcuts.</string>
     <string name="notification_listener_label">Diya Message &amp; Notification Reader</string>
     <string name="sign_in_title">Diya Cloud Sync</string>
-    <string name="sign_in_subtitle">Apni yaadein, reminders aur shortcuts Google account me backup aur sync rakho.</string>
+    <string name="sign_in_subtitle">Back up and sync your memories, reminders, and shortcuts with your Google account.</string>
     <string name="sign_in_google_cta">Sign in with Google</string>
     <string name="nav_home">Home</string>
     <string name="nav_chat">Chat</string>
-    <string name="nav_memory">Yaadein</string>
+    <string name="nav_memory">Memory</string>
     <string name="nav_settings">Settings</string>
 </resources>

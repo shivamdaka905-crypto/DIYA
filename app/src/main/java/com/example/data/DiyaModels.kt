@@ -28,7 +28,7 @@ enum class AiProviderPreset(
 ) {
     GEMINI_DIRECT(
         title = "Google Gemini (Direct Key)",
-        subtitle = "Apni free Gemini API key daalo (AIza... / AQ...)",
+        subtitle = "Enter your free Gemini API key (AIza... / AQ...)",
         defaultUrl = "https://generativelanguage.googleapis.com",
         defaultPath = "/v1beta/models/gemini-2.5-flash:generateContent",
         defaultModel = "gemini-2.5-flash",
@@ -36,7 +36,7 @@ enum class AiProviderPreset(
     ),
     FIREBASE_CLOUD(
         title = "Diya Built-in Cloud",
-        subtitle = "Bina API key ke built-in Gemini cloud",
+        subtitle = "Built-in Gemini cloud with no API key required",
         defaultUrl = "",
         defaultPath = "",
         defaultModel = "gemini-4-hydrogen",
@@ -68,7 +68,7 @@ enum class AiProviderPreset(
     ),
     CUSTOM_SERVER(
         title = "Custom Server",
-        subtitle = "Apna khud ka server URL / local LLM",
+        subtitle = "Connect your own server URL or local LLM",
         defaultUrl = "",
         defaultPath = "/v1/chat",
         defaultModel = "diya-assistant",
@@ -117,13 +117,13 @@ enum class ReminderRepeat(val label: String) {
 }
 
 enum class OrbStyle(val title: String, val tagline: String) {
-    MAYA_2047("Diya 2047", "Signature holographic core — saare looks ek me"),
-    NOVA_3D("Diya Nova 3D", "Sheesha, roshni, andar se zinda"),
-    JARVIS("J.A.R.V.I.S.", "Orange circuits, tactical HUD"),
-    FRIDAY("F.R.I.D.A.Y.", "Sunehra visor HUD — sabse alag"),
+    MAYA_2047("Diya 2047", "Signature holographic core — all styles combined"),
+    NOVA_3D("Diya Nova 3D", "Glass shell, ambient light, living core"),
+    JARVIS("J.A.R.V.I.S.", "Amber circuits, tactical HUD"),
+    FRIDAY("F.R.I.D.A.Y.", "Golden visor HUD — sleek and sharp"),
     ULTRON("Ultron", "Geometric energy shards"),
-    LIQUID_CORE("Liquid Core", "Zinda plasma wave"),
-    RED_HUD("Red HUD", "Laal rays, neural core"),
+    LIQUID_CORE("Liquid Core", "Fluid living plasma wave"),
+    RED_HUD("Red HUD", "Crimson rays, neural core"),
     PULSE_REACTOR("Pulse Reactor", "Reactor core, glyph rings"),
     ;
 
@@ -208,7 +208,7 @@ data class LocalAppConfig(
     val wakeupEnabled: Boolean = true,
     val wakeupHour: Int = 6,
     val wakeupMinute: Int = 0,
-    val wakeupCustomPrompt: String = "Good morning! Mere aaj ke reminders, yaadein, unread WhatsApp messages aur notifications analyze karo aur aaj ka smart morning briefing Hinglish me do.",
+    val wakeupCustomPrompt: String = "Good morning! Analyze my pending reminders, saved memories, unread WhatsApp messages, and notifications, and give me a smart morning briefing.",
     val autoListenEnabled: Boolean = true,
     val mayaFullDuplexLive: Boolean = false,
     val personaMode: String = PersonaMode.BALANCED.name,
@@ -216,7 +216,7 @@ data class LocalAppConfig(
     val announceIncomingCalls: Boolean = true,
     val autoAnswerCallsEnabled: Boolean = false,
     val autoAnswerDelaySec: Int = 5,
-    val autoAnswerGreeting: String = "Namaste! Abhi ye thode busy hain, main Diya bol rahi hoon. Bataiye kya zaroori baat hai?",
+    val autoAnswerGreeting: String = "Hello! They are busy right now — this is Diya speaking. How can I help you?",
     val autoAnswerTalkBackEnabled: Boolean = true,
     val autoCheckUpdates: Boolean = true,
     val updateSourceInput: String = "",

@@ -967,7 +967,7 @@ fun HomeScreen(
             hr in 12..16 -> "Good afternoon,"
             hr in 17..21 -> "Good evening,"
             hr >= 22 -> "Good night,"
-            else -> "Abhi tak jaag rahe ho,"
+            else -> "Up late,"
         }
     }
 
@@ -976,7 +976,7 @@ fun HomeScreen(
 
     val brainBadge = when {
         provider == AiProviderPreset.GEMINI_DIRECT && config.geminiApiKey.isNotBlank() -> "Gemini Active"
-        provider == AiProviderPreset.GEMINI_DIRECT -> "Key Lagao"
+        provider == AiProviderPreset.GEMINI_DIRECT -> "Add Key"
         provider == AiProviderPreset.FIREBASE_CLOUD -> "Diya Cloud"
         else -> provider.title.substringBefore(" ")
     }
@@ -1085,7 +1085,7 @@ fun HomeScreen(
                     DiyaSectionLabel("PHONE & CONTROL")
                     DrawerBoldItem(
                         icon = Icons.Rounded.SmartToy,
-                        title = "Phone Chalao",
+                        title = "Phone Agent",
                         subtitle = "Autonomous AI Agent",
                         testTag = "drawer_phone_agent",
                     ) {
@@ -1095,7 +1095,7 @@ fun HomeScreen(
                     DrawerBoldItem(
                         icon = Icons.Rounded.PhotoCamera,
                         title = "Screenshot & Analyze",
-                        subtitle = "Screen padh ke samjho",
+                        subtitle = "Read & explain screen",
                         testTag = "drawer_screenshot",
                     ) {
                         scope.launch { drawerState.close() }
@@ -1104,7 +1104,7 @@ fun HomeScreen(
                     DrawerBoldItem(
                         icon = if (isScreenRecording) Icons.Rounded.RadioButtonChecked else Icons.Rounded.Videocam,
                         title = if (isScreenRecording) "Stop Recording" else "Screen Recording",
-                        subtitle = "Video Gallery me save hogi",
+                        subtitle = "Saved to your Gallery",
                         testTag = "drawer_screen_record",
                     ) {
                         scope.launch { drawerState.close() }
@@ -1134,7 +1134,7 @@ fun HomeScreen(
                     }
                     DrawerBoldItem(
                         icon = Icons.Rounded.Psychology,
-                        title = "Yaadein & Tasks",
+                        title = "Memory & Tasks",
                         subtitle = "Memories & Reminders",
                         testTag = "drawer_memory",
                     ) {
@@ -1339,19 +1339,19 @@ fun HomeScreen(
                 val isOrbActive = !isAssistantSleeping && (isSpeaking || isListening || isSending || liveState == LiveConnectionState.CONNECTING)
                 Text(
                     text = when {
-                        isAssistantSleeping -> "STANDBY • 'HEY ${config.assistantName.uppercase()}' BOLO"
+                        isAssistantSleeping -> "STANDBY • SAY 'HEY ${config.assistantName.uppercase()}'"
                         pendingReplyNotif != null && !isSpeaking && !isSending ->
-                            "REPLY BOLO: ${pendingReplyNotif!!.title.uppercase()} (YA 'REHNE DO')"
-                        isSpeaking && (ttsActuallyPlaying || liveSpeaking) -> "BOL RAHI HOON…"
-                        isSpeaking -> "TAIYAAR HO RAHI HOON…"
-                        liveState == LiveConnectionState.CONNECTING -> "VOICE CONNECT HO RAHI HAI…"
+                            "SPEAK REPLY: ${pendingReplyNotif!!.title.uppercase()} (OR 'SKIP')"
+                        isSpeaking && (ttsActuallyPlaying || liveSpeaking) -> "SPEAKING…"
+                        isSpeaking -> "PREPARING…"
+                        liveState == LiveConnectionState.CONNECTING -> "CONNECTING VOICE…"
                         liveMuted -> "MIC MUTED (TAP TO SPEAK)"
-                        isSending && streamingPreview.isNotBlank() -> "BOL RAHI HOON…"
-                        isSending -> "${config.assistantName.uppercase()} SOCH RAHI HAI…"
-                        !hasMicPermission -> "MIC PERMISSION DO (TAP ORB)"
-                        isListening && micRms > 0.14f -> "AWAZ AA RAHI HAI…"
-                        isListening || handsFreeFallbackActive -> "SUN RAHI HOON…"
-                        else -> "TAP KARO YA BOLO…"
+                        isSending && streamingPreview.isNotBlank() -> "SPEAKING…"
+                        isSending -> "${config.assistantName.uppercase()} IS THINKING…"
+                        !hasMicPermission -> "ALLOW MIC (TAP ORB)"
+                        isListening && micRms > 0.14f -> "HEARING YOU…"
+                        isListening || handsFreeFallbackActive -> "LISTENING…"
+                        else -> "TAP OR SPEAK…"
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = when {
@@ -1435,7 +1435,8 @@ fun HomeScreen(
                                 )
                                 val needsCallPerm = lastActionNote!!.contains("Contacts permission", ignoreCase = true) ||
                                     lastActionNote!!.contains("Phone Call permission", ignoreCase = true) ||
-                                    lastActionNote!!.contains("Answer / Cut Call", ignoreCase = true)
+                                    lastActionNote!!.contains("Answer / Cut Call", ignoreCase = true) ||
+                                    lastActionNote!!.contains("Answer / End Call", ignoreCase = true)
                                 if (needsCallPerm) {
                                     Spacer(Modifier.height(8.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1525,7 +1526,7 @@ fun HomeScreen(
                                         ),
                                         modifier = Modifier.testTag("call_answer_btn"),
                                     ) {
-                                        Text("Uthao")
+                                        Text("Answer")
                                     }
                                 } else {
                                     OutlinedButton(
@@ -1555,7 +1556,7 @@ fun HomeScreen(
                                     ),
                                     modifier = Modifier.testTag("call_end_btn"),
                                 ) {
-                                    Text(if (callSnapshot.phase == com.example.automation.CallPhase.RINGING) "Kaato" else "Cut")
+                                    Text(if (callSnapshot.phase == com.example.automation.CallPhase.RINGING) "Decline" else "End Call")
                                 }
                             }
                         }
@@ -1748,10 +1749,10 @@ fun HomeScreen(
                         modifier = Modifier.testTag("qa_screen_record"),
                     )
                     DiyaChip(
-                        label = "Gaane",
+                        label = "Music",
                         selected = false,
                         icon = Icons.Rounded.MusicNote,
-                        onClick = { viewModel.sendHomeQuery("Mera favourite gaana ${config.favouriteSong} bajao") },
+                        onClick = { viewModel.sendHomeQuery("Play my favourite song ${config.favouriteSong}") },
                     )
                 }
 
@@ -1777,7 +1778,7 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = DiyaGold, modifier = Modifier.size(18.dp))
-                                Text("Photo jud gayi — ab poochho", style = MaterialTheme.typography.bodySmall, color = DiyaTextPrimary)
+                                Text("Photo attached — ask a question", style = MaterialTheme.typography.bodySmall, color = DiyaTextPrimary)
                             }
                             IconButton(onClick = { attachedImageUri = null }) {
                                 Icon(Icons.Rounded.Close, contentDescription = "Remove photo", tint = DiyaTextSecondary, modifier = Modifier.size(18.dp))
@@ -1797,7 +1798,7 @@ fun HomeScreen(
                         onValueChange = { queryText = it },
                         placeholder = {
                             Text(
-                                text = "${config.assistantName} se bolo ya likho…",
+                                text = "Speak or type to ${config.assistantName}…",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = DiyaTextTertiary,
                             )
@@ -1892,26 +1893,26 @@ fun HomeScreen(
             onDismissRequest = { showVoiceNoteDialog = false },
             containerColor = DiyaSurface,
             shape = RoundedCornerShape(DiyaTokens.SheetRadius),
-            title = { Text("WhatsApp Voice Note Bhejo", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
+            title = { Text("Send WhatsApp Voice Note", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "${config.assistantName} voice note audio bana kar WhatsApp par bhej degi.",
+                        text = "${config.assistantName} will generate a voice note and send it on WhatsApp.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DiyaTextSecondary,
                     )
                     DiyaTextField(
                         value = targetContact,
                         onValueChange = { targetContact = it },
-                        label = "Kisko bhejna hai? (Contact / Number)",
+                        label = "Recipient (Contact / Number)",
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     DiyaTextField(
                         value = spokenMessage,
                         onValueChange = { spokenMessage = it },
-                        label = "Voice note me kya bolna hai?",
-                        placeholder = "Bhai main 10 minute me aa raha hoon",
+                        label = "Voice note message",
+                        placeholder = "Hey, I'll be there in 10 minutes",
                         singleLine = false,
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth(),
@@ -1920,7 +1921,7 @@ fun HomeScreen(
             },
             confirmButton = {
                 DiyaPrimaryButton(
-                    text = "Bhejo",
+                    text = "Send",
                     enabled = spokenMessage.isNotBlank(),
                     onClick = {
                         showVoiceNoteDialog = false
@@ -1942,7 +1943,7 @@ fun HomeScreen(
             onDismissRequest = { showImageGenDialog = false },
             containerColor = DiyaSurface,
             shape = RoundedCornerShape(DiyaTokens.SheetRadius),
-            title = { Text("AI Image / ChatGPT Banao", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
+            title = { Text("Generate AI Image", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1960,7 +1961,7 @@ fun HomeScreen(
                     DiyaTextField(
                         value = imgPrompt,
                         onValueChange = { imgPrompt = it },
-                        label = "Kaisi photo banani hai?",
+                        label = "Describe the image",
                         placeholder = "A glowing futuristic motorcycle in Mumbai rain",
                         singleLine = false,
                         minLines = 2,
@@ -1970,7 +1971,7 @@ fun HomeScreen(
             },
             confirmButton = {
                 DiyaPrimaryButton(
-                    text = "Photo Banao",
+                    text = "Generate",
                     enabled = imgPrompt.isNotBlank(),
                     onClick = {
                         showImageGenDialog = false
@@ -1991,19 +1992,19 @@ fun HomeScreen(
             onDismissRequest = { showPhoneAgentDialog = false },
             containerColor = DiyaSurface,
             shape = RoundedCornerShape(DiyaTokens.SheetRadius),
-            title = { Text("Phone Khud Chalao (AI Agent)", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
+            title = { Text("Autonomous Phone Agent", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Batao phone me kya karwana hai — Diya khud apps khol kar tap, type aur scroll karegi.",
+                        text = "Describe the task — Diya will open apps, tap, type, and scroll for you.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DiyaTextSecondary,
                     )
                     DiyaTextField(
                         value = goalText,
                         onValueChange = { goalText = it },
-                        label = "Kaam likho (Goal)",
-                        placeholder = "YouTube khol ke Kesariya play karo",
+                        label = "Task goal",
+                        placeholder = "Open YouTube and play Kesariya",
                         singleLine = false,
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth(),
@@ -2015,29 +2016,29 @@ fun HomeScreen(
                         DiyaChip(
                             label = "WhatsApp Msg",
                             selected = false,
-                            onClick = { goalText = "WhatsApp khol ke Rahul ko hi bhejo aur Send button dabao" },
+                            onClick = { goalText = "Open WhatsApp, send hi to Rahul, and tap Send" },
                         )
                         DiyaChip(
                             label = "WhatsApp Call",
                             selected = false,
-                            onClick = { goalText = "WhatsApp khol ke Mummy ko voice call lagao" },
+                            onClick = { goalText = "Open WhatsApp and place a voice call to Mom" },
                         )
                         DiyaChip(
                             label = "YouTube Search",
                             selected = false,
-                            onClick = { goalText = "YouTube khol ke Kesariya search karo" },
+                            onClick = { goalText = "Open YouTube and search for Kesariya" },
                         )
                         DiyaChip(
                             label = "Ask ChatGPT",
                             selected = false,
-                            onClick = { goalText = "ChatGPT khol ke ask karo aaj ka weather kaisa hai" },
+                            onClick = { goalText = "Open ChatGPT and ask what the weather is today" },
                         )
                     }
                 }
             },
             confirmButton = {
                 DiyaPrimaryButton(
-                    text = "Chalu Karein",
+                    text = "Start",
                     enabled = goalText.isNotBlank(),
                     onClick = {
                         showPhoneAgentDialog = false
@@ -2059,7 +2060,7 @@ fun HomeScreen(
                 onDismissRequest = { viewModel.clearGeneratedImagePreview() },
                 containerColor = DiyaSurface,
                 shape = RoundedCornerShape(DiyaTokens.SheetRadius),
-                title = { Text("Photo Taiyaar Hai", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
+                title = { Text("Image Ready", style = MaterialTheme.typography.titleLarge, color = DiyaTextPrimary) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         AsyncImage(
@@ -2072,7 +2073,7 @@ fun HomeScreen(
                                 .clip(RoundedCornerShape(14.dp)),
                         )
                         Text(
-                            text = "Pictures/Diya Gallery me save ho gayi hai.",
+                            text = "Saved to Pictures/Diya in your Gallery.",
                             style = MaterialTheme.typography.bodySmall,
                             color = DiyaTextSecondary,
                         )
@@ -2196,7 +2197,7 @@ private fun HomeMiniStatPill(
 private data class VoiceLangOption(val value: String, val label: String)
 
 private val VOICE_LANG_OPTIONS = listOf(
-    VoiceLangOption("Auto", "Auto • Sab Bhasha"),
+    VoiceLangOption("Auto", "Auto • All Languages"),
     VoiceLangOption("Maithili", "Maithili (मैथिली)"),
     VoiceLangOption("Nepali", "Nepali (नेपाली)"),
     VoiceLangOption("English", "English"),
