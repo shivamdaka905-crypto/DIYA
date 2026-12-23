@@ -981,7 +981,7 @@ class NativeEngineHub(context: Context) {
                                         if (trk != null && myEpoch == speakEpoch.get()) {
                                             trk.write(pcm, 0, pcm.size)
                                             totalSamplesWritten += (pcm.size / 2)
-                                            if (!trackStarted && totalSamplesWritten >= (activeRate / 12)) {
+                                            if (!trackStarted && totalSamplesWritten >= (activeRate / 25)) {
                                                 trackStarted = true
                                                 playStartedAtMs = System.currentTimeMillis()
                                                 runCatching { trk.play() }

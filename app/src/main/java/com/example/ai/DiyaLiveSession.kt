@@ -75,6 +75,9 @@ class DiyaLiveSession(
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
 
+    private val _isUserSpeaking = MutableStateFlow(false)
+    val isUserSpeaking: StateFlow<Boolean> = _isUserSpeaking.asStateFlow()
+
     private val _amplitude = MutableStateFlow(0f)
     val amplitude: StateFlow<Float> = _amplitude.asStateFlow()
 
@@ -122,6 +125,10 @@ class DiyaLiveSession(
     private var cachedOtherMediaPlaying: Boolean = false
     @Volatile
     private var lastDeviceCheckAtMs: Long = 0L
+    @Volatile
+    private var pendingInterruptOnNextReply: Boolean = false
+    @Volatile
+    private var lastUserSpeechAtMs: Long = 0L
 
     private val playbackTurnGen = AtomicLong(0L)
     private var playbackQueue: Channel<Pair<Long, ByteArray>> = Channel(Channel.UNLIMITED)
@@ -220,7 +227,7 @@ class DiyaLiveSession(
             Manifest.permission.RECORD_AUDIO,
         ) == PackageManager.PERMISSION_GRANTED
         if (!hasMic) {
-            _liveError.value = "Microphone permission chahiye."
+            _liveError.value = "Microphone permission is required."
             _connectionState.value = LiveConnectionState.ERROR
             return
         }
@@ -267,6 +274,7 @@ class DiyaLiveSession(
         flushAudioTrack()
         playbackTailUntilMs = 0L
         echoGuardUntilMs = 0L
+        pendingInterruptOnNextReply = false
         _isSpeaking.value = false
         _amplitude.value = 0f
     }
@@ -317,6 +325,8 @@ class DiyaLiveSession(
         restoreAudioMode()
         playbackTailUntilMs = 0L
         echoGuardUntilMs = 0L
+        pendingInterruptOnNextReply = false
+        _isUserSpeaking.value = false
         _isSpeaking.value = false
         _amplitude.value = 0f
         _connectionState.value = LiveConnectionState.IDLE
@@ -518,26 +528,38 @@ class DiyaLiveSession(
         val sc = json.optJSONObject("serverContent") ?: return
 
         if (sc.optBoolean("interrupted", false)) {
-            interruptPlayback()
-            echoGuardUntilMs = System.currentTimeMillis() + 120L
+            // Keep Diya's already-buffered speech playing smoothly while the user talks!
+            // Only cut off the old turn when the new reply actually starts streaming.
+            lastUserSpeechAtMs = System.currentTimeMillis()
+            _isUserSpeaking.value = true
+            if (_isSpeaking.value) {
+                pendingInterruptOnNextReply = true
+            }
             diyaTranscriptBuffer.setLength(0)
         }
 
         val inputTx = sc.optJSONObject("inputTranscription")?.optString("text").orEmpty()
         if (inputTx.isNotEmpty()) {
+            lastUserSpeechAtMs = System.currentTimeMillis()
+            _isUserSpeaking.value = true
+            if (_isSpeaking.value) {
+                pendingInterruptOnNextReply = true
+            }
             userTranscriptBuffer.append(inputTx)
             onTranscriptUpdate(userTranscriptBuffer.toString().trim(), null)
         }
 
         val outputTx = sc.optJSONObject("outputTranscription")?.optString("text").orEmpty()
         if (outputTx.isNotEmpty()) {
+            _isUserSpeaking.value = false
             diyaTranscriptBuffer.append(outputTx)
             onTranscriptUpdate(null, diyaTranscriptBuffer.toString().trim())
         }
 
         val parts = sc.optJSONObject("modelTurn")?.optJSONArray("parts")
         if (parts != null) {
-            val curGen = playbackTurnGen.get()
+            val curGenStart = playbackTurnGen.get()
+            var switchedTurnForNewReply = false
             for (i in 0 until parts.length()) {
                 val part = parts.optJSONObject(i) ?: continue
                 val inline = part.optJSONObject("inlineData") ?: continue
@@ -545,21 +567,27 @@ class DiyaLiveSession(
                 if (b64.isNotBlank()) {
                     val pcm = runCatching { Base64.decode(b64, Base64.DEFAULT) }.getOrNull() ?: continue
                     if (pcm.isNotEmpty()) {
+                        if (pendingInterruptOnNextReply && !switchedTurnForNewReply) {
+                            switchedTurnForNewReply = true
+                            interruptPlayback()
+                        }
+                        val activeGen = if (switchedTurnForNewReply) playbackTurnGen.get() else curGenStart
                         drainWatcherJob?.cancel()
+                        _isUserSpeaking.value = false
                         if (!_isSpeaking.value) {
                             speakingStartedAtMs = System.currentTimeMillis()
                             _isSpeaking.value = true
                         }
-                        val chunkDurationMs = (pcm.size.toLong() / 48L).coerceAtLeast(20L)
+                        val chunkDurationMs = (pcm.size.toLong() / 48L).coerceAtLeast(16L)
                         val now = System.currentTimeMillis()
                         playbackTailUntilMs = maxOf(playbackTailUntilMs, now) + chunkDurationMs
-                        echoGuardUntilMs = maxOf(echoGuardUntilMs, now + 180L)
+                        echoGuardUntilMs = maxOf(echoGuardUntilMs, now + 140L)
                         _amplitude.value = computePcm16Rms(pcm)
-                        playbackQueue.trySend(curGen to pcm)
-                        val drainDelayMs = (playbackTailUntilMs - now + 900L).coerceIn(1_200L, 12_000L)
+                        playbackQueue.trySend(activeGen to pcm)
+                        val drainDelayMs = (playbackTailUntilMs - now + 700L).coerceIn(1_000L, 12_000L)
                         drainWatcherJob = scope.launch {
                             delay(drainDelayMs)
-                            if (playbackTurnGen.get() == curGen && _isSpeaking.value) {
+                            if (playbackTurnGen.get() == activeGen && _isSpeaking.value) {
                                 _isSpeaking.value = false
                                 _amplitude.value = 0f
                             }
@@ -574,6 +602,10 @@ class DiyaLiveSession(
             val dFinal = diyaTranscriptBuffer.toString().trim()
             userTranscriptBuffer.setLength(0)
             diyaTranscriptBuffer.setLength(0)
+            if (dFinal.isNotEmpty()) {
+                pendingInterruptOnNextReply = false
+                _isUserSpeaking.value = false
+            }
             finishTurnAfterAudioDrain(uFinal, dFinal, playbackTurnGen.get())
         }
     }
@@ -638,7 +670,7 @@ class DiyaLiveSession(
                 ?: createLiveAudioRecorder(MediaRecorder.AudioSource.MIC, sampleRate, minBuf * 4)
                 ?: createLiveAudioRecorder(MediaRecorder.AudioSource.DEFAULT, sampleRate, minBuf * 4)
                 ?: run {
-                    _liveError.value = "Mic initialize nahi ho paaya — fallback active."
+                    _liveError.value = "Could not initialize mic — switching to fallback."
                     _fallbackToHandsFree.value = true
                     return@launch
                 }
@@ -663,7 +695,8 @@ class DiyaLiveSession(
 
             var flatZeroCount = 0
             var switchedToMic = false
-            var echoResidualFloor = 0.010f
+            var echoResidualFloor = 0.005f
+            var ambientNoiseFloor = 0.004f
             var activeVoiceStreak = 0
             refreshAudioDeviceStateIfNeeded(force = true)
 
@@ -741,28 +774,46 @@ class DiyaLiveSession(
 
                     val headsetOn = isHeadsetConnected()
                     val playbackActive = isPlaybackOrEchoGuardActive()
+                    val nowMs = System.currentTimeMillis()
 
-                    // Maya True Full-Duplex Audio Conditioning:
-                    // NEVER hard-mute with digital zeros (causes chopped pieces & 2-4s lag)!
-                    // On speakerphone while Diya is actively speaking, softly damp tiny residual speaker hum
-                    // (<0.018f) while passing 100% full-gain speech immediately whenever user speaks!
+                    // High-sensitivity soft-speech conditioning:
+                    // Always pass quiet/soft speech cleanly to Gemini so it hears whispers as well as normal speech.
                     val gain: Float
+                    val userDetectedNow: Boolean
                     if (playbackActive && !headsetOn) {
-                        val speechThreshold = maxOf(0.018f, echoResidualFloor * 1.75f).coerceAtMost(0.065f)
+                        val speechThreshold = maxOf(0.009f, echoResidualFloor * 1.45f).coerceAtMost(0.038f)
                         if (rms >= speechThreshold) {
                             activeVoiceStreak++
-                            gain = if (activeVoiceStreak >= 2 || rms >= speechThreshold * 1.45f) 1.0f else 0.65f
+                            gain = 1.0f
+                            userDetectedNow = activeVoiceStreak >= 2
                         } else {
                             activeVoiceStreak = 0
-                            echoResidualFloor = (echoResidualFloor * 0.90f) + (rms * 0.10f)
-                            gain = 0.22f
+                            echoResidualFloor = (echoResidualFloor * 0.92f) + (rms * 0.08f)
+                            gain = 0.45f
+                            userDetectedNow = false
                         }
-                    } else if (!headsetOn && isOtherDeviceMediaPlaying() && rms < 0.016f) {
+                    } else if (!headsetOn && isOtherDeviceMediaPlaying() && rms < 0.012f) {
                         activeVoiceStreak = 0
-                        gain = 0.25f
+                        gain = 0.40f
+                        userDetectedNow = false
                     } else {
-                        activeVoiceStreak = 0
+                        val softSpeechThreshold = maxOf(0.0055f, ambientNoiseFloor * 1.6f).coerceAtMost(0.025f)
+                        if (rms >= softSpeechThreshold) {
+                            activeVoiceStreak++
+                            userDetectedNow = true
+                        } else {
+                            activeVoiceStreak = 0
+                            ambientNoiseFloor = (ambientNoiseFloor * 0.94f) + (rms * 0.06f)
+                            userDetectedNow = false
+                        }
                         gain = 1.0f
+                    }
+
+                    if (userDetectedNow) {
+                        lastUserSpeechAtMs = nowMs
+                        if (!_isUserSpeaking.value) _isUserSpeaking.value = true
+                    } else if (_isUserSpeaking.value && nowMs - lastUserSpeechAtMs > 550L) {
+                        _isUserSpeaking.value = false
                     }
 
                     for (i in 0 until readCount) {
@@ -776,7 +827,7 @@ class DiyaLiveSession(
                         byteBuf[i * 2 + 1] = ((v shr 8) and 0xff).toByte()
                     }
 
-                    _amplitude.value = (rms * gain * 9.5f).coerceIn(0.03f, 1.0f)
+                    _amplitude.value = (rms * gain * 12f).coerceIn(0.03f, 1.0f)
 
                     // Real-time queue guard: never allow stale audio backlog > ~2 seconds on slow links
                     if (webSocket === ws && ws.queueSize() < 96_000L) {
@@ -847,7 +898,7 @@ class DiyaLiveSession(
             rate,
             AudioFormat.CHANNEL_OUT_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
-        ).coerceAtLeast(9600)
+        ).coerceAtLeast(4800)
 
         val builder = AudioTrack.Builder()
             .setAudioAttributes(
@@ -876,7 +927,7 @@ class DiyaLiveSession(
     private fun ensurePlaybackWorkerStarted() {
         if (playbackJob?.isActive == true) return
         playbackJob = scope.launch {
-            val sliceBytes = 1920 // 40ms @ 24kHz mono 16-bit
+            val sliceBytes = 960 // 20ms @ 24kHz mono 16-bit for instant first-word playback
             while (isActive && shouldBeActive) {
                 val (chunkGen, pcm) = playbackQueue.receive()
                 if (chunkGen != playbackTurnGen.get()) continue
@@ -1076,8 +1127,8 @@ class DiyaLiveSession(
                                 .put("disabled", false)
                                 .put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
                                 .put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
-                                .put("prefixPaddingMs", 160)
-                                .put("silenceDurationMs", 320),
+                                .put("prefixPaddingMs", 200)
+                                .put("silenceDurationMs", 260),
                         ),
                     )
                 }

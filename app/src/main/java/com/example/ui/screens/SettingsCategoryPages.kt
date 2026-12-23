@@ -1,17 +1,8 @@
 package com.example.ui.screens
 
-import android.Manifest
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,32 +16,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Alarm
-import androidx.compose.material.icons.rounded.Assistant
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudQueue
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.Contacts
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.DirectionsCar
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.MarkChatRead
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.PhoneInTalk
-import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Replay
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,18 +38,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.BuildConfig
 import com.example.data.AiProviderPreset
 import com.example.data.LocalAppConfig
 import com.example.data.NativeEngineStatus
 import com.example.data.OrbStyle
 import com.example.data.OrbTheme
 import com.example.data.PersonaMode
+import com.example.data.TtsEngineMode
 import com.example.ui.DiyaViewModel
 import com.example.ui.components.DiyaChip
 import com.example.ui.components.DiyaGroupedCard
@@ -85,55 +59,118 @@ import com.example.ui.components.DiyaSecondaryButton
 import com.example.ui.components.DiyaSectionLabel
 import com.example.ui.components.DiyaTextField
 import com.example.ui.components.DiyaToggleRow
+import com.example.ui.components.OrbVisualizer
 import com.example.ui.theme.DiyaBorder
-import com.example.ui.theme.DiyaError
-import com.example.ui.theme.DiyaGoldDeep
+import com.example.ui.theme.DiyaGold
+import com.example.ui.theme.DiyaGoldTint
 import com.example.ui.theme.DiyaSuccess
+import com.example.ui.theme.DiyaSurface
 import com.example.ui.theme.DiyaSurfaceRaised
 import com.example.ui.theme.DiyaTextPrimary
 import com.example.ui.theme.DiyaTextSecondary
-import com.example.ui.theme.DiyaTextTertiary
 import com.example.ui.theme.DiyaTokens
-import com.example.update.DiyaAppUpdater
-import com.example.update.UpdateStatus
-import com.example.voice.DiyaAssistantHelper
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 
 enum class SettingsCategory(
     val title: String,
     val description: String,
     val testTag: String,
 ) {
-    AI_BRAIN(
-        title = "AI Brain & API Keys",
-        description = "Providers, Gemini key & custom server",
-        testTag = "settings_category_ai_brain",
+    AI(
+        title = "AI",
+        description = "Provider, model & API key",
+        testTag = "settings_category_ai",
     ),
-    VOICE_APPEARANCE(
-        title = "Voice, Speech & Look",
-        description = "42 voices, TTS, personality, orb & live audio",
-        testTag = "settings_category_voice_appearance",
+    VOICE(
+        title = "Voice",
+        description = "Voices, TTS engine, Live Speech & diagnostics",
+        testTag = "settings_category_voice",
     ),
-    CALLS_CONTACTS(
-        title = "Calls & Contacts",
-        description = "Permissions, call announcements & auto-answer",
-        testTag = "settings_category_calls_contacts",
+    ASSISTANT(
+        title = "Assistant",
+        description = "Personality, language & profile",
+        testTag = "settings_category_assistant",
     ),
-    AUTOMATION_PERMISSIONS(
-        title = "Automation & Permissions",
-        description = "Assistant role, accessibility, WhatsApp & notifications",
-        testTag = "settings_category_automation_permissions",
+    APPEARANCE(
+        title = "Appearance",
+        description = "Orb style & color theme",
+        testTag = "settings_category_appearance",
+    ),
+    PHONE(
+        title = "Phone",
+        description = "Incoming calls, auto-answer & call permissions",
+        testTag = "settings_category_phone",
+    ),
+    AUTOMATION(
+        title = "Automation",
+        description = "WhatsApp auto-reply, driving mode & notifications",
+        testTag = "settings_category_automation",
+    ),
+    PERMISSIONS(
+        title = "Permissions",
+        description = "Default assistant, battery & accessibility",
+        testTag = "settings_category_permissions",
     ),
     ROUTINES(
-        title = "Routines & Briefing",
-        description = "Daily wake-up alarm & custom morning prompt",
+        title = "Routines",
+        description = "Daily wake-up & morning briefing",
         testTag = "settings_category_routines",
     ),
-    APP_UPDATES(
-        title = "Account, Intro & Updates",
-        description = "Cloud sync, intro replay & in-app updates",
-        testTag = "settings_category_app_updates",
+    ACCOUNT(
+        title = "Account",
+        description = "Google Cloud sync & sign-in",
+        testTag = "settings_category_account",
+    ),
+    APP(
+        title = "App",
+        description = "Updates, intro replay & version info",
+        testTag = "settings_category_app",
+    ),
+}
+
+enum class SettingsSubPage(
+    val parent: SettingsCategory,
+    val title: String,
+    val description: String,
+) {
+    VOICE_TTS(
+        parent = SettingsCategory.VOICE,
+        title = "TTS Engine",
+        description = "Choose how speech is synthesized",
+    ),
+    VOICE_LIVE_SPEECH(
+        parent = SettingsCategory.VOICE,
+        title = "Live Speech",
+        description = "Auto-listen, instant voice & wake word",
+    ),
+    VOICE_DIAGNOSTICS(
+        parent = SettingsCategory.VOICE,
+        title = "Diagnostics",
+        description = "Native audio engine status & health probe",
+    ),
+    ASSISTANT_LANGUAGE(
+        parent = SettingsCategory.ASSISTANT,
+        title = "Language",
+        description = "Preferred spoken and reply language",
+    ),
+    ASSISTANT_PROFILE(
+        parent = SettingsCategory.ASSISTANT,
+        title = "Name & Profile",
+        description = "Assistant name, your name & favourite song",
+    ),
+    PHONE_AUTO_ANSWER(
+        parent = SettingsCategory.PHONE,
+        title = "Auto-Answer",
+        description = "Delay, greeting & AI conversation",
+    ),
+    PHONE_PERMISSIONS(
+        parent = SettingsCategory.PHONE,
+        title = "Call Permissions",
+        description = "Contacts, dialing & answer access",
+    ),
+    APP_UPDATE_SETUP(
+        parent = SettingsCategory.APP,
+        title = "Update Setup",
+        description = "Direct APK link & auto-update source",
     ),
 }
 
@@ -141,6 +178,7 @@ enum class SettingsCategory(
 fun SettingsCategoryBackHeader(
     title: String,
     subtitle: String,
+    backContentDescription: String,
     onBack: () -> Unit,
 ) {
     Row(
@@ -161,7 +199,7 @@ fun SettingsCategoryBackHeader(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back to Settings",
+                    contentDescription = backContentDescription,
                     tint = DiyaTextPrimary,
                 )
             }
@@ -183,7 +221,7 @@ fun SettingsCategoryBackHeader(
 }
 
 @Composable
-fun AiBrainSettingsPage(
+fun AiSettingsPage(
     config: LocalAppConfig,
     provider: AiProviderPreset,
     onOpenApiSheet: () -> Unit,
@@ -198,11 +236,11 @@ fun AiBrainSettingsPage(
         else -> "${provider.title} • ${config.customServerModel}"
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        DiyaSectionLabel("AI Provider & Key")
+        DiyaSectionLabel("Provider")
         DiyaGroupedCard {
             DiyaRow(
                 icon = Icons.Rounded.Key,
-                title = "API Key & AI Server",
+                title = "API Key & Server",
                 subtitle = keyStatus,
                 active = config.geminiApiKey.isNotBlank() || provider == AiProviderPreset.FIREBASE_CLOUD,
                 onClick = onOpenApiSheet,
@@ -216,7 +254,7 @@ fun AiBrainSettingsPage(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = "Your API key stays on your device. You can switch between Gemini Direct, Built-in Cloud, OpenRouter, Groq, or a custom OpenAI-compatible server anytime.",
+                text = "Your API key stays on your device. Switch between Gemini Direct, Built-in Cloud, OpenRouter, Groq, or a custom OpenAI-compatible server anytime.",
                 style = MaterialTheme.typography.bodySmall,
                 color = DiyaTextSecondary,
                 modifier = Modifier.padding(14.dp),
@@ -226,512 +264,221 @@ fun AiBrainSettingsPage(
 }
 
 @Composable
-fun VoiceAppearanceSettingsPage(
+fun VoiceSettingsPage(
     config: LocalAppConfig,
-    viewModel: DiyaViewModel,
+    voiceCount: Int,
     nativeStatuses: List<NativeEngineStatus>,
-    diagnosticReport: String?,
-    onOpenPersonaSheet: () -> Unit,
-    onOpenPersonalitySheet: () -> Unit,
-    onOpenOrbSheet: () -> Unit,
+    onOpenVoicesSheet: () -> Unit,
+    onOpenSubPage: (SettingsSubPage) -> Unit,
 ) {
-    var showAdvancedDiagnostics by remember { mutableStateOf(false) }
-    val activePersona = PersonaMode.safeFrom(config.personaMode)
+    val activeVoice = config.personaVoice.substringAfter("_").ifBlank { config.personaVoice }
+    val ttsMode = TtsEngineMode.safeFrom(config.ttsEngine)
+    val liveEnabledCount = listOf(
+        config.autoListenEnabled,
+        config.mayaFullDuplexLive,
+        config.wakeWordEnabled,
+    ).count { it }
+    val nativeLoadedCount = nativeStatuses.count { it.nativeLoaded }
 
     Column(verticalArrangement = Arrangement.spacedBy(DiyaTokens.SectionGap)) {
         Column {
-            DiyaSectionLabel("Voice, Identity & Look")
+            DiyaSectionLabel("Voices & Synthesis")
             DiyaGroupedCard {
                 DiyaRow(
                     icon = Icons.Rounded.RecordVoiceOver,
-                    title = "${config.assistantName}, Voices & Language",
-                    subtitle = "Language: ${config.preferredLanguage} • Voice: ${config.personaVoice.substringAfter("_")}",
-                    onClick = onOpenPersonaSheet,
+                    title = "Voice Library",
+                    subtitle = "$activeVoice • $voiceCount voices available",
+                    onClick = onOpenVoicesSheet,
                     modifier = Modifier.testTag("settings_voice_card"),
                 )
                 DiyaInsetDivider()
                 DiyaRow(
-                    icon = Icons.Rounded.Psychology,
-                    title = "Personality",
-                    subtitle = "${activePersona.label} • ${activePersona.description}",
-                    active = activePersona != PersonaMode.BALANCED,
-                    onClick = onOpenPersonalitySheet,
-                    modifier = Modifier.testTag("settings_personality_card"),
-                )
-                DiyaInsetDivider()
-                DiyaRow(
-                    icon = Icons.Rounded.Palette,
-                    title = "Orb Style & Color Theme",
-                    subtitle = "${OrbStyle.safeFrom(config.orbStyle).title} • ${OrbTheme.safeFrom(config.orbTheme).title}",
-                    onClick = onOpenOrbSheet,
-                    modifier = Modifier.testTag("settings_orb_card"),
+                    icon = Icons.Rounded.Speed,
+                    title = "TTS Engine",
+                    subtitle = ttsMode.label,
+                    onClick = { onOpenSubPage(SettingsSubPage.VOICE_TTS) },
+                    modifier = Modifier.testTag("settings_voice_tts_row"),
                 )
             }
         }
-
         Column {
-            DiyaSectionLabel("Live Speech & Listening")
+            DiyaSectionLabel("Speech & Health")
             DiyaGroupedCard {
-                DiyaToggleRow(
-                    icon = Icons.Rounded.GraphicEq,
-                    title = "Hands-Free Auto-Listen",
-                    subtitle = "Keep listening continuously when Home is open",
-                    checked = config.autoListenEnabled,
-                    onCheckedChange = { viewModel.saveAutoListenEnabled(it) },
+                DiyaRow(
+                    icon = Icons.Rounded.Mic,
+                    title = "Live Speech",
+                    subtitle = "$liveEnabledCount/3 live listening features active",
+                    active = liveEnabledCount > 0,
+                    onClick = { onOpenSubPage(SettingsSubPage.VOICE_LIVE_SPEECH) },
+                    modifier = Modifier.testTag("settings_voice_live_speech_row"),
                 )
                 DiyaInsetDivider()
-                DiyaToggleRow(
-                    icon = Icons.Rounded.RecordVoiceOver,
-                    title = "Maya Instant Live Voice (<0.5s)",
-                    subtitle = "Real-time full-duplex voice (fastest with a Gemini Direct key)",
-                    checked = config.mayaFullDuplexLive,
-                    onCheckedChange = { viewModel.saveMayaFullDuplexLive(it) },
-                )
-                DiyaInsetDivider()
-                DiyaToggleRow(
-                    icon = Icons.Rounded.GraphicEq,
-                    title = "Screen-Off Always-Ready Voice",
-                    subtitle = "Say 'Hey Diya' to wake or tell her to stand by",
-                    checked = config.wakeWordEnabled,
-                    onCheckedChange = { viewModel.saveAutomationToggles(wakeWordEnabled = it) },
+                DiyaRow(
+                    icon = Icons.Rounded.BugReport,
+                    title = "Diagnostics",
+                    subtitle = "$nativeLoadedCount/${nativeStatuses.size} native audio modules ready",
+                    onClick = { onOpenSubPage(SettingsSubPage.VOICE_DIAGNOSTICS) },
+                    modifier = Modifier.testTag("settings_voice_diagnostics_row"),
                 )
             }
         }
+    }
+}
 
-        Column {
-            DiyaSectionLabel("Engine Diagnostics")
-            DiyaGroupedCard {
-                DiyaRow(
-                    icon = Icons.Rounded.GraphicEq,
-                    title = "Voice Engine Diagnostics",
-                    subtitle = "Check native audio modules & run a health probe",
-                    showChevron = false,
-                    trailing = {
+@Composable
+fun VoiceTtsSubPage(
+    config: LocalAppConfig,
+    viewModel: DiyaViewModel,
+) {
+    val currentTtsMode = TtsEngineMode.safeFrom(config.ttsEngine)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        DiyaSectionLabel("Select Engine")
+        DiyaGroupedCard {
+            TtsEngineMode.entries.forEachIndexed { index, mode ->
+                val selected = currentTtsMode == mode
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(if (selected) DiyaGoldTint else DiyaSurface)
+                        .clickable { viewModel.saveAutomationToggles(ttsEngine = mode) }
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .testTag("tts_engine_${mode.name.lowercase()}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = mode.label,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (selected) DiyaGold else DiyaTextPrimary,
+                        )
+                    }
+                    if (selected) {
                         Icon(
-                            imageVector = if (showAdvancedDiagnostics) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = if (showAdvancedDiagnostics) "Collapse diagnostics" else "Expand diagnostics",
-                            tint = DiyaTextTertiary,
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Selected",
+                            tint = DiyaGold,
                             modifier = Modifier.size(20.dp),
                         )
-                    },
-                    onClick = { showAdvancedDiagnostics = !showAdvancedDiagnostics },
-                    modifier = Modifier.testTag("settings_voice_diagnostics_toggle"),
-                )
-                AnimatedVisibility(
-                    visible = showAdvancedDiagnostics,
-                    enter = expandVertically(tween(DiyaTokens.MotionDurationMs)) + fadeIn(tween(DiyaTokens.MotionDurationMs)),
-                    exit = shrinkVertically(tween(DiyaTokens.MotionDurationMs)) + fadeOut(tween(DiyaTokens.MotionDurationMs)),
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        DiyaInsetDivider(insetStart = false)
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            nativeStatuses.forEach { st ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = st.title,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = DiyaTextPrimary,
-                                    )
-                                    Text(
-                                        text = if (st.nativeLoaded) "Native OK" else "Fallback Ready",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (st.nativeLoaded) DiyaSuccess else DiyaTextSecondary,
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            DiyaSecondaryButton(
-                                text = "Run Engine Probe",
-                                onClick = { viewModel.runNativeProbe() },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("settings_run_engine_probe_btn"),
-                            )
-                            diagnosticReport?.let {
-                                Text(
-                                    text = it,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = DiyaTextSecondary,
-                                )
-                            }
-                        }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun CallsContactsSettingsPage(
-    config: LocalAppConfig,
-    viewModel: DiyaViewModel,
-    hasContacts: Boolean,
-    hasCallPhone: Boolean,
-    hasAnswerCalls: Boolean,
-    hasPhoneState: Boolean,
-    hasCallLog: Boolean,
-    onRequestPermissions: (Array<String>) -> Unit,
-) {
-    var greetingDraft by remember(config.autoAnswerGreeting) {
-        mutableStateOf(config.autoAnswerGreeting)
-    }
-    val allCallPermsGranted = hasAnswerCalls && hasPhoneState && hasCallLog
-
-    Column(verticalArrangement = Arrangement.spacedBy(DiyaTokens.SectionGap)) {
-        Column {
-            DiyaSectionLabel("Call & Contacts Permissions")
-            DiyaGroupedCard {
-                if (!hasContacts || !hasCallPhone || !allCallPermsGranted) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        DiyaPrimaryButton(
-                            text = "Allow All Call & Contacts Permissions",
-                            onClick = {
-                                val req = buildList {
-                                    if (!hasContacts) add(Manifest.permission.READ_CONTACTS)
-                                    if (!hasCallPhone) add(Manifest.permission.CALL_PHONE)
-                                    if (!hasPhoneState) add(Manifest.permission.READ_PHONE_STATE)
-                                    if (!hasCallLog) add(Manifest.permission.READ_CALL_LOG)
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !hasAnswerCalls) {
-                                        add(Manifest.permission.ANSWER_PHONE_CALLS)
-                                    }
-                                }.toTypedArray()
-                                onRequestPermissions(req)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_allow_all_calls_btn"),
-                        )
-                    }
+                if (index < TtsEngineMode.entries.lastIndex) {
                     DiyaInsetDivider(insetStart = false)
                 }
-                DiyaRow(
-                    icon = Icons.Rounded.Contacts,
-                    title = "Contacts Permission",
-                    subtitle = if (hasContacts) "Allowed — voice calling & WhatsApp lookup ready" else "Not allowed — tap to allow",
-                    statusTint = if (hasContacts) DiyaSuccess else DiyaError,
-                    onClick = { onRequestPermissions(arrayOf(Manifest.permission.READ_CONTACTS)) },
-                )
-                DiyaInsetDivider()
-                DiyaRow(
-                    icon = Icons.Rounded.Call,
-                    title = "Direct Call (Dial) Permission",
-                    subtitle = if (hasCallPhone) "Allowed — place phone calls directly" else "Not allowed — tap to allow",
-                    statusTint = if (hasCallPhone) DiyaSuccess else DiyaError,
-                    onClick = { onRequestPermissions(arrayOf(Manifest.permission.CALL_PHONE)) },
-                )
-                DiyaInsetDivider()
-                DiyaRow(
-                    icon = Icons.Rounded.PhoneInTalk,
-                    title = "Answer / End / Auto-Answer Permission",
-                    subtitle = if (allCallPermsGranted) {
-                        "Allowed — answer, end calls & announce caller names"
-                    } else {
-                        "Not allowed — tap to grant all call permissions"
-                    },
-                    statusTint = if (allCallPermsGranted) DiyaSuccess else DiyaError,
-                    onClick = {
-                        val req = buildList {
-                            add(Manifest.permission.READ_CONTACTS)
-                            add(Manifest.permission.CALL_PHONE)
-                            add(Manifest.permission.READ_PHONE_STATE)
-                            add(Manifest.permission.READ_CALL_LOG)
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                add(Manifest.permission.ANSWER_PHONE_CALLS)
-                            }
-                        }.toTypedArray()
-                        onRequestPermissions(req)
-                    },
-                )
             }
         }
-
-        Column {
-            DiyaSectionLabel("Call Control & Auto-Answer")
-            DiyaGroupedCard {
-                DiyaToggleRow(
-                    icon = Icons.Rounded.PhoneInTalk,
-                    title = "Announce Incoming Calls",
-                    subtitle = "Read out the caller's name and ask whether to answer or decline",
-                    checked = config.announceIncomingCalls,
-                    onCheckedChange = {
-                        viewModel.saveCallControlSettings(announceIncomingCalls = it)
-                    },
-                )
-                DiyaInsetDivider()
-                DiyaToggleRow(
-                    icon = Icons.Rounded.Call,
-                    title = "Auto-Answer Calls",
-                    subtitle = "Answer after the delay, turn on speakerphone, and speak your greeting",
-                    checked = config.autoAnswerCallsEnabled,
-                    onCheckedChange = {
-                        viewModel.saveCallControlSettings(autoAnswerCallsEnabled = it)
-                    },
-                )
-                DiyaInsetDivider()
-                DiyaToggleRow(
-                    icon = Icons.Rounded.AutoAwesome,
-                    title = "Auto-Answer AI Conversation",
-                    subtitle = "Listen to the caller after greeting and reply with AI",
-                    checked = config.autoAnswerTalkBackEnabled,
-                    onCheckedChange = {
-                        viewModel.saveCallControlSettings(autoAnswerTalkBackEnabled = it)
-                    },
-                )
-                DiyaInsetDivider(insetStart = false)
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = "Auto-Answer Delay: ${config.autoAnswerDelaySec} seconds",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = DiyaTextPrimary,
-                    )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        listOf(3, 5, 8, 12).forEach { sec ->
-                            DiyaChip(
-                                label = "${sec}s",
-                                selected = config.autoAnswerDelaySec == sec,
-                                onClick = { viewModel.saveCallControlSettings(autoAnswerDelaySec = sec) },
-                            )
-                        }
-                    }
-                    DiyaTextField(
-                        value = greetingDraft,
-                        onValueChange = { greetingDraft = it },
-                        label = "Auto-Answer Greeting",
-                        singleLine = false,
-                        minLines = 2,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    DiyaSecondaryButton(
-                        text = "Save Greeting",
-                        onClick = { viewModel.saveCallControlSettings(autoAnswerGreeting = greetingDraft) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_save_greeting_btn"),
-                    )
-                    Text(
-                        text = "Note: Standard Android does not allow injecting AI audio directly into the cellular call line, so Diya enables speakerphone for greetings and replies.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DiyaTextTertiary,
-                    )
-                }
-            }
+        Surface(
+            shape = RoundedCornerShape(DiyaTokens.ChipRadius),
+            color = DiyaSurfaceRaised,
+            border = BorderStroke(1.dp, DiyaBorder),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = "Auto chooses the fastest available neural voice engine while keeping your selected voice tone consistent.",
+                style = MaterialTheme.typography.bodySmall,
+                color = DiyaTextSecondary,
+                modifier = Modifier.padding(14.dp),
+            )
         }
     }
 }
 
 @Composable
-fun AutomationPermissionsSettingsPage(
-    config: LocalAppConfig,
-    viewModel: DiyaViewModel,
-    isDefaultAssistant: Boolean,
-    isBatteryUnrestricted: Boolean,
-    accessibilityReady: Boolean,
-    notifReady: Boolean,
-    recentNotifCount: Int,
-    onSetDefaultAssistant: () -> Unit,
-    onOpenNotificationsSheet: () -> Unit,
-) {
-    val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(DiyaTokens.SectionGap)) {
-        Column {
-            DiyaSectionLabel("System & Phone Control")
-            DiyaGroupedCard {
-                DiyaRow(
-                    icon = Icons.Rounded.PowerSettingsNew,
-                    title = "Default Assistant (Power Button)",
-                    subtitle = if (isDefaultAssistant) {
-                        "Active — press and hold Power button to launch Diya"
-                    } else {
-                        "Tap to set Diya as your device's default assistant"
-                    },
-                    statusTint = if (isDefaultAssistant) DiyaSuccess else null,
-                    active = isDefaultAssistant,
-                    onClick = onSetDefaultAssistant,
-                    modifier = Modifier.testTag("settings_default_assistant_card"),
-                )
-                DiyaInsetDivider()
-                DiyaRow(
-                    icon = Icons.Rounded.Assistant,
-                    title = "Screen-Off Battery Unrestricted",
-                    subtitle = if (isBatteryUnrestricted) {
-                        "Unrestricted — Diya stays active when the screen is off"
-                    } else {
-                        "Tap to disable battery limits for background listening"
-                    },
-                    statusTint = if (isBatteryUnrestricted) DiyaSuccess else null,
-                    active = isBatteryUnrestricted,
-                    onClick = { DiyaAssistantHelper.openBatteryOptimizationSettings(context) },
-                    modifier = Modifier.testTag("settings_battery_unrestricted_card"),
-                )
-                DiyaInsetDivider()
-                DiyaRow(
-                    icon = Icons.Rounded.TouchApp,
-                    title = "Accessibility Service (Full Phone Control)",
-                    subtitle = if (accessibilityReady) {
-                        "Enabled — screenshots, WhatsApp & phone agent ready"
-                    } else {
-                        "Disabled — tap to enable Accessibility access"
-                    },
-                    statusTint = if (accessibilityReady) DiyaSuccess else DiyaError,
-                    onClick = {
-                        runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                    },
-                )
-                DiyaInsetDivider()
-                DiyaRow(
-                    icon = Icons.Rounded.NotificationsActive,
-                    title = "Notification Reader ($recentNotifCount active)",
-                    subtitle = if (notifReady) {
-                        "Connected — tap to inspect recent notifications"
-                    } else {
-                        "Tap to allow Notification Reader access"
-                    },
-                    statusTint = if (notifReady) DiyaSuccess else null,
-                    onClick = {
-                        if (notifReady) onOpenNotificationsSheet()
-                        else runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-                    },
-                )
-                DiyaInsetDivider()
-                DiyaRow(
-                    icon = Icons.Rounded.BatteryChargingFull,
-                    title = "App Info & Restricted Settings",
-                    subtitle = "Open system settings if Accessibility or popups are blocked",
-                    onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                    data = Uri.fromParts("package", context.packageName, null)
-                                },
-                            )
-                        }
-                    },
-                )
-            }
-        }
-
-        Column {
-            DiyaSectionLabel("WhatsApp & Message Automation")
-            DiyaGroupedCard {
-                DiyaToggleRow(
-                    icon = Icons.Rounded.MarkChatRead,
-                    title = "WhatsApp Auto-Reply",
-                    subtitle = "Automatically reply to WhatsApp notifications when busy",
-                    checked = config.whatsappAutoReplyEnabled,
-                    onCheckedChange = { viewModel.saveAutomationToggles(whatsappAutoReplyEnabled = it) },
-                )
-                DiyaInsetDivider()
-                DiyaToggleRow(
-                    icon = Icons.Rounded.DirectionsCar,
-                    title = "Driving Mode",
-                    subtitle = "Send hands-free auto-replies on WhatsApp while driving",
-                    checked = config.drivingModeEnabled,
-                    onCheckedChange = { viewModel.saveAutomationToggles(drivingModeEnabled = it) },
-                )
-                DiyaInsetDivider()
-                DiyaToggleRow(
-                    icon = Icons.Rounded.NotificationsActive,
-                    title = "Read Incoming Messages (Screen Off)",
-                    subtitle = "Only reads WhatsApp & IMO messages when the screen is off",
-                    checked = config.autoReadNotifications,
-                    onCheckedChange = { enabled ->
-                        viewModel.saveAutomationToggles(autoReadNotifications = enabled)
-                        if (enabled && !notifReady) {
-                            runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-                        }
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun RoutinesSettingsPage(
+fun VoiceLiveSpeechSubPage(
     config: LocalAppConfig,
     viewModel: DiyaViewModel,
 ) {
-    var wakeEnabled by remember(config.wakeupEnabled) { mutableStateOf(config.wakeupEnabled) }
-    var wakeHour by remember(config.wakeupHour) { mutableStateOf(config.wakeupHour) }
-    var wakeMinute by remember(config.wakeupMinute) { mutableStateOf(config.wakeupMinute) }
-    var wakePrompt by remember(config.wakeupCustomPrompt) { mutableStateOf(config.wakeupCustomPrompt) }
-
     Column {
-        DiyaSectionLabel("Daily Wake-Up & Briefing")
+        DiyaSectionLabel("Listening Modes")
         DiyaGroupedCard {
             DiyaToggleRow(
-                icon = Icons.Rounded.Alarm,
-                title = "Daily Wake-Up (%02d:%02d)".format(wakeHour, wakeMinute),
-                subtitle = "Run your custom briefing automatically every morning",
-                checked = wakeEnabled,
-                onCheckedChange = {
-                    wakeEnabled = it
-                    viewModel.saveWakeupRoutine(it, wakeHour, wakeMinute, wakePrompt)
-                },
+                icon = Icons.Rounded.GraphicEq,
+                title = "Hands-Free Auto-Listen",
+                subtitle = "Keep listening continuously when Home is open",
+                checked = config.autoListenEnabled,
+                onCheckedChange = { viewModel.saveAutoListenEnabled(it) },
             )
-            DiyaInsetDivider(insetStart = false)
+            DiyaInsetDivider()
+            DiyaToggleRow(
+                icon = Icons.Rounded.RecordVoiceOver,
+                title = "Maya Instant Live Voice (<0.5s)",
+                subtitle = "Real-time full-duplex voice (fastest with a Gemini Direct key)",
+                checked = config.mayaFullDuplexLive,
+                onCheckedChange = { viewModel.saveMayaFullDuplexLive(it) },
+            )
+            DiyaInsetDivider()
+            DiyaToggleRow(
+                icon = Icons.Rounded.Mic,
+                title = "Screen-Off Always-Ready Voice",
+                subtitle = "Say 'Hey Diya' to wake or tell her to stand by",
+                checked = config.wakeWordEnabled,
+                onCheckedChange = { viewModel.saveAutomationToggles(wakeWordEnabled = it) },
+            )
+        }
+    }
+}
+
+@Composable
+fun VoiceDiagnosticsSubPage(
+    viewModel: DiyaViewModel,
+    nativeStatuses: List<NativeEngineStatus>,
+    diagnosticReport: String?,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        DiyaSectionLabel("Native Audio Modules")
+        DiyaGroupedCard {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf(5 to 30, 6 to 0, 6 to 30, 7 to 0, 8 to 0).forEach { (h, m) ->
-                        DiyaChip(
-                            label = "%02d:%02d".format(h, m),
-                            selected = wakeHour == h && wakeMinute == m,
-                            onClick = {
-                                wakeHour = h
-                                wakeMinute = m
-                            },
+                nativeStatuses.forEach { st ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = st.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = DiyaTextPrimary,
+                            )
+                            Text(
+                                text = st.libraryName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DiyaTextSecondary,
+                            )
+                        }
+                        Text(
+                            text = if (st.nativeLoaded) "Native OK" else "Fallback Ready",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (st.nativeLoaded) DiyaSuccess else DiyaTextSecondary,
                         )
                     }
                 }
-                DiyaTextField(
-                    value = wakePrompt,
-                    onValueChange = { wakePrompt = it },
-                    label = "Morning Briefing Prompt",
-                    singleLine = false,
-                    minLines = 3,
-                    modifier = Modifier.fillMaxWidth(),
+                Spacer(Modifier.height(4.dp))
+                DiyaSecondaryButton(
+                    text = "Run Engine Probe",
+                    onClick = { viewModel.runNativeProbe() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_run_engine_probe_btn"),
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    DiyaSecondaryButton(
-                        text = "Analyze Now",
-                        onClick = { viewModel.runWakeupBriefingAndSpeak() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_analyze_now_btn"),
-                    )
-                    DiyaPrimaryButton(
-                        text = "Save %02d:%02d".format(wakeHour, wakeMinute),
-                        onClick = { viewModel.saveWakeupRoutine(wakeEnabled, wakeHour, wakeMinute, wakePrompt) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_save_wakeup_btn"),
-                    )
+                diagnosticReport?.let {
+                    Surface(
+                        shape = RoundedCornerShape(DiyaTokens.ChipRadius),
+                        color = DiyaSurfaceRaised,
+                        border = BorderStroke(1.dp, DiyaBorder),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DiyaTextSecondary,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
                 }
             }
         }
@@ -739,216 +486,236 @@ fun RoutinesSettingsPage(
 }
 
 @Composable
-fun AppUpdatesSettingsPage(
+fun AssistantSettingsPage(
+    config: LocalAppConfig,
+    onOpenPersonalitySheet: () -> Unit,
+    onOpenSubPage: (SettingsSubPage) -> Unit,
+) {
+    val activePersona = PersonaMode.safeFrom(config.personaMode)
+    val userLabel = config.userDisplayName.ifBlank { "Not set" }
+    Column {
+        DiyaSectionLabel("Identity & Style")
+        DiyaGroupedCard {
+            DiyaRow(
+                icon = Icons.Rounded.Psychology,
+                title = "Personality",
+                subtitle = "${activePersona.label} • ${activePersona.description}",
+                active = activePersona != PersonaMode.BALANCED,
+                onClick = onOpenPersonalitySheet,
+                modifier = Modifier.testTag("settings_personality_card"),
+            )
+            DiyaInsetDivider()
+            DiyaRow(
+                icon = Icons.Rounded.Language,
+                title = "Language",
+                subtitle = "Preferred: ${config.preferredLanguage}",
+                onClick = { onOpenSubPage(SettingsSubPage.ASSISTANT_LANGUAGE) },
+                modifier = Modifier.testTag("settings_assistant_language_row"),
+            )
+            DiyaInsetDivider()
+            DiyaRow(
+                icon = Icons.Rounded.Person,
+                title = "Name & Profile",
+                subtitle = "${config.assistantName} • You: $userLabel",
+                onClick = { onOpenSubPage(SettingsSubPage.ASSISTANT_PROFILE) },
+                modifier = Modifier.testTag("settings_assistant_profile_row"),
+            )
+        }
+    }
+}
+
+@Composable
+fun AssistantLanguageSubPage(
     config: LocalAppConfig,
     viewModel: DiyaViewModel,
-    signedInUid: String?,
-    updateStatus: UpdateStatus,
-    onOpenGoogleSyncDialog: () -> Unit,
 ) {
-    val clipboard = LocalClipboardManager.current
-    var showUpdateSourceConfig by remember { mutableStateOf(false) }
-    var sourceInput by remember(config.updateSourceInput) { mutableStateOf(config.updateSourceInput) }
-    var directApkInput by remember { mutableStateOf("") }
-    var pushVersionCode by remember { mutableStateOf((BuildConfig.VERSION_CODE + 1).toString()) }
-    var pushVersionName by remember { mutableStateOf(BuildConfig.VERSION_NAME) }
-    var pushChangelog by remember { mutableStateOf("Bug fixes and performance improvements") }
-
-    val currentUserEmail = remember(signedInUid) { Firebase.auth.currentUser?.email.orEmpty() }
-    val isReleaseOwner = currentUserEmail.equals("shivamdaka905@gmail.com", ignoreCase = true)
-
-    val statusSubtitle = when (updateStatus) {
-        is UpdateStatus.Checking -> "Checking for updates…"
-        is UpdateStatus.Available -> "New update ready: v${updateStatus.info.versionName} (${updateStatus.info.versionCode})"
-        is UpdateStatus.Downloading -> "Downloading v${updateStatus.info.versionName} • ${if (updateStatus.progress >= 0f) "${(updateStatus.progress * 100).toInt()}%" else "…"}"
-        is UpdateStatus.ReadyToInstall -> "Downloaded v${updateStatus.info.versionName} — tap to install"
-        is UpdateStatus.NeedsInstallPermission -> "Enable install permission to finish updating"
-        is UpdateStatus.UpToDate -> "Latest version installed (v${BuildConfig.VERSION_NAME})"
-        is UpdateStatus.Error -> updateStatus.message
-        UpdateStatus.Idle -> "Installed: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
+    val languages = remember {
+        listOf(
+            "Auto", "English", "Hindi", "Hinglish", "Maithili",
+            "Nepali", "Bengali", "Marathi", "Tamil", "Telugu", "Japanese", "Spanish",
+        )
     }
-    val hasUpdateAction = updateStatus is UpdateStatus.Available ||
-        updateStatus is UpdateStatus.Downloading ||
-        updateStatus is UpdateStatus.ReadyToInstall ||
-        updateStatus is UpdateStatus.NeedsInstallPermission
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        DiyaSectionLabel("Reply Language")
+        DiyaGroupedCard {
+            languages.forEachIndexed { index, lang ->
+                val selected = config.preferredLanguage.equals(lang, ignoreCase = true)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(if (selected) DiyaGoldTint else DiyaSurface)
+                        .clickable { viewModel.saveIdentityAndVoice(preferredLanguage = lang) }
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .testTag("lang_chip_${lang.lowercase()}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = lang,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (selected) DiyaGold else DiyaTextPrimary,
+                    )
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Selected",
+                            tint = DiyaGold,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                if (index < languages.lastIndex) {
+                    DiyaInsetDivider(insetStart = false)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AssistantProfileSubPage(
+    config: LocalAppConfig,
+    viewModel: DiyaViewModel,
+) {
+    var assistantName by remember(config.assistantName) { mutableStateOf(config.assistantName) }
+    var userName by remember(config.userDisplayName) { mutableStateOf(config.userDisplayName) }
+    var favSong by remember(config.favouriteSong) { mutableStateOf(config.favouriteSong) }
+
+    Column {
+        DiyaSectionLabel("Personal Details")
+        DiyaGroupedCard {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                DiyaTextField(
+                    value = assistantName,
+                    onValueChange = { assistantName = it },
+                    label = "Assistant Name",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                DiyaTextField(
+                    value = userName,
+                    onValueChange = { userName = it },
+                    label = "Your Name",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                DiyaTextField(
+                    value = favSong,
+                    onValueChange = { favSong = it },
+                    label = "Favourite Song",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                DiyaPrimaryButton(
+                    text = "Save Profile",
+                    onClick = {
+                        viewModel.saveIdentityAndVoice(
+                            assistantName = assistantName,
+                            userDisplayName = userName,
+                            favouriteSong = favSong,
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_save_profile_btn"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AppearanceSettingsPage(
+    config: LocalAppConfig,
+    viewModel: DiyaViewModel,
+) {
+    val currentStyle = OrbStyle.safeFrom(config.orbStyle)
+    val currentTheme = OrbTheme.safeFrom(config.orbTheme)
 
     Column(verticalArrangement = Arrangement.spacedBy(DiyaTokens.SectionGap)) {
-        Column {
-            DiyaSectionLabel("Account & Intro")
-            DiyaGroupedCard {
-                DiyaRow(
-                    icon = if (signedInUid != null) Icons.Rounded.CloudDone else Icons.Rounded.CloudQueue,
-                    title = if (signedInUid != null) "Google Cloud Sync Active" else "Google Cloud Backup (Optional)",
-                    subtitle = if (signedInUid != null) {
-                        "Tap to disconnect Google account"
-                    } else {
-                        "Sign in to sync memories and reminders to the cloud"
-                    },
-                    statusTint = if (signedInUid != null) DiyaSuccess else null,
-                    onClick = {
-                        if (signedInUid != null) viewModel.signOutCloudSync() else onOpenGoogleSyncDialog()
-                    },
+        DiyaGroupedCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OrbVisualizer(
+                    orbStyle = currentStyle,
+                    orbTheme = currentTheme,
+                    isListening = false,
+                    isSpeaking = true,
+                    isThinking = false,
+                    amplitude = 0.5f,
+                    size = 132.dp,
                 )
-                DiyaInsetDivider()
-                DiyaRow(
-                    icon = Icons.Rounded.Replay,
-                    title = "Replay Intro",
-                    subtitle = "Watch the welcome intro and setup wizard again",
-                    onClick = { viewModel.replayOnboarding() },
+                Text(
+                    text = "${currentStyle.title} • ${currentTheme.title}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = DiyaTextSecondary,
                 )
             }
         }
 
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DiyaSectionLabel("Color Theme")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OrbTheme.entries.forEach { t ->
+                    DiyaChip(
+                        label = t.title,
+                        selected = t == currentTheme,
+                        onClick = { viewModel.saveIdentityAndVoice(orbTheme = t) },
+                    )
+                }
+            }
+        }
+
         Column {
-            DiyaSectionLabel("App Updates")
+            DiyaSectionLabel("Orb Style")
             DiyaGroupedCard {
-                DiyaRow(
-                    icon = Icons.Rounded.SystemUpdate,
-                    title = if (hasUpdateAction) "Update Available — Tap to Open" else "Check for Updates",
-                    subtitle = statusSubtitle,
-                    statusTint = when (updateStatus) {
-                        is UpdateStatus.Available,
-                        is UpdateStatus.ReadyToInstall,
-                        -> DiyaGoldDeep
-                        is UpdateStatus.UpToDate -> DiyaSuccess
-                        is UpdateStatus.Error -> DiyaError
-                        else -> null
-                    },
-                    active = hasUpdateAction,
-                    onClick = {
-                        if (hasUpdateAction) {
-                            viewModel.openUpdateDialog()
-                        } else {
-                            viewModel.checkForAppUpdate(manual = true)
-                        }
-                    },
-                    modifier = Modifier.testTag("settings_check_update_row"),
-                )
-                DiyaInsetDivider()
-                DiyaToggleRow(
-                    icon = Icons.Rounded.Download,
-                    title = "Auto Update Popup",
-                    subtitle = "Show an in-app popup automatically when a new update is published",
-                    checked = config.autoCheckUpdates,
-                    onCheckedChange = { viewModel.saveUpdateSettings(autoCheckUpdates = it) },
-                )
-                DiyaInsetDivider()
-                DiyaRow(
-                    icon = Icons.Rounded.CloudUpload,
-                    title = "Advanced Update Setup (Optional)",
-                    subtitle = if (config.updateSourceInput.isNotBlank()) {
-                        "Auto source: ${config.updateSourceInput}"
-                    } else {
-                        "Active source: ${DiyaAppUpdater.DEFAULT_GITHUB_REPO}"
-                    },
-                    showChevron = false,
-                    trailing = {
-                        Icon(
-                            imageVector = if (showUpdateSourceConfig) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = if (showUpdateSourceConfig) "Collapse update setup" else "Expand update setup",
-                            tint = DiyaTextTertiary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    },
-                    onClick = { showUpdateSourceConfig = !showUpdateSourceConfig },
-                    modifier = Modifier.testTag("settings_update_source_toggle"),
-                )
-                AnimatedVisibility(
-                    visible = showUpdateSourceConfig,
-                    enter = expandVertically(tween(DiyaTokens.MotionDurationMs)) + fadeIn(tween(DiyaTokens.MotionDurationMs)),
-                    exit = shrinkVertically(tween(DiyaTokens.MotionDurationMs)) + fadeOut(tween(DiyaTokens.MotionDurationMs)),
-                ) {
-                    Column(
+                OrbStyle.entries.forEachIndexed { index, st ->
+                    val selected = st == currentStyle
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                            .background(if (selected) DiyaGoldTint else DiyaSurface)
+                            .clickable { viewModel.saveIdentityAndVoice(orbStyle = st) }
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .testTag("settings_orb_style_${st.name.lowercase()}"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        DiyaTextField(
-                            value = directApkInput,
-                            onValueChange = { directApkInput = it },
-                            label = "Direct APK Link (https://...apk)",
-                            placeholder = "https://example.com/app-debug.apk",
-                            trailingIcon = {
-                                IconButton(onClick = { clipboard.getText()?.text?.let { directApkInput = it.trim() } }) {
-                                    Icon(Icons.Rounded.ContentPaste, contentDescription = "Paste link", tint = DiyaTextSecondary)
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_direct_apk_input"),
-                        )
-                        DiyaPrimaryButton(
-                            text = "Direct Download & Install",
-                            icon = Icons.Rounded.Download,
-                            enabled = directApkInput.isNotBlank(),
-                            onClick = { viewModel.installFromDirectUpdateLink(directApkInput) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_direct_apk_install_btn"),
-                        )
-                        DiyaInsetDivider(insetStart = false)
-                        DiyaTextField(
-                            value = sourceInput,
-                            onValueChange = { sourceInput = it },
-                            label = "Auto-Update Source (GitHub user/repo or JSON URL)",
-                            placeholder = "owner/repo or https://.../update.json",
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_update_source_input"),
-                        )
-                        DiyaSecondaryButton(
-                            text = "Save Source & Check",
-                            onClick = {
-                                viewModel.saveUpdateSettings(updateSourceInput = sourceInput)
-                                viewModel.checkForAppUpdate(manual = true)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_save_update_source_btn"),
-                        )
-                        if (isReleaseOwner) {
-                            DiyaInsetDivider(insetStart = false)
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Admin: Push Update to All Installed Apps",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = DiyaGoldDeep,
+                                text = st.title,
+                                color = if (selected) DiyaGold else DiyaTextPrimary,
+                                style = MaterialTheme.typography.titleMedium,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                DiyaTextField(
-                                    value = pushVersionCode,
-                                    onValueChange = { pushVersionCode = it.filter(Char::isDigit) },
-                                    label = "Build #",
-                                    modifier = Modifier.weight(0.42f),
-                                )
-                                DiyaTextField(
-                                    value = pushVersionName,
-                                    onValueChange = { pushVersionName = it },
-                                    label = "Version Name",
-                                    modifier = Modifier.weight(0.58f),
-                                )
-                            }
-                            DiyaTextField(
-                                value = pushChangelog,
-                                onValueChange = { pushChangelog = it },
-                                label = "Changelog",
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            DiyaSecondaryButton(
-                                text = "Push Update to Cloud",
-                                icon = Icons.Rounded.CloudUpload,
-                                enabled = directApkInput.isNotBlank() && pushVersionCode.toIntOrNull() != null,
-                                onClick = {
-                                    viewModel.publishAppUpdateToCloud(
-                                        versionCode = pushVersionCode.toIntOrNull() ?: (BuildConfig.VERSION_CODE + 1),
-                                        versionName = pushVersionName,
-                                        apkUrl = directApkInput,
-                                        changelog = pushChangelog,
-                                    )
-                                },
-                                modifier = Modifier.fillMaxWidth(),
+                            Text(
+                                text = st.tagline,
+                                color = DiyaTextSecondary,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        if (selected) {
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = "Selected",
+                                tint = DiyaGold,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    if (index < OrbStyle.entries.lastIndex) {
+                        DiyaInsetDivider(insetStart = false)
                     }
                 }
             }

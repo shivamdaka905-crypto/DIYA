@@ -2686,7 +2686,7 @@ Valid JSON ONLY (put "reply" first, no markdown):
         val apiKey = sanitizeApiKey(config.geminiApiKey)
         if (apiKey.isEmpty()) return@withContext null
 
-        onStreamingPreview("Web search kar rahi hoon...")
+        onStreamingPreview("Searching the web…")
         val nowStr = buildCurrentClockString()
         val langInstr = buildLanguageInstruction(config.preferredLanguage)
         val personaInstr = buildPersonaInstruction(config)

@@ -186,6 +186,7 @@ fun HomeScreen(
     val ttsActuallyPlaying by viewModel.engineHub.isAudioActuallyPlaying.collectAsState()
     val liveState by viewModel.liveState.collectAsState()
     val liveSpeaking by viewModel.liveSpeaking.collectAsState()
+    val liveUserSpeaking by viewModel.liveUserSpeaking.collectAsState()
     val liveAmplitude by viewModel.liveAmplitude.collectAsState()
     val liveMuted by viewModel.liveMuted.collectAsState()
     val liveFallbackNeeded by viewModel.liveFallbackNeeded.collectAsState()
@@ -213,6 +214,7 @@ fun HomeScreen(
     var queryText by remember { mutableStateOf("") }
     var latestPartialSpeech by remember { mutableStateOf("") }
     var isListeningFallback by remember { mutableStateOf(false) }
+    var isUserSpeakingDuringPlayback by remember { mutableStateOf(false) }
     var isRecognizerStarting by remember { mutableStateOf(false) }
     var isRecognizerSessionOpen by remember { mutableStateOf(false) }
     var hasMicPermission by remember {
@@ -466,17 +468,17 @@ fun HomeScreen(
                 isRecognizerStarting = false
                 isListeningFallback = false
                 micRms = 0f
-                // Allow onResults ~220ms to deliver final ASR transcript cleanly before committing latestPartialSpeech
+                // Quick 90ms window for final ASR transcript before committing latestPartialSpeech
                 partialAutoCommitJob?.cancel()
                 partialAutoCommitJob = scope.launch {
-                    delay(220L)
+                    delay(90L)
                     val flushed = latestPartialSpeech.trim()
-                    if (!commitSpokenUtterance(flushed, stopRecognizer = true, restartDelayMs = 240L)) {
+                    if (!commitSpokenUtterance(flushed, stopRecognizer = true, restartDelayMs = 90L)) {
                         if (!activeUttCommitted) {
                             isRecognizerSessionOpen = false
                             latestPartialSpeech = ""
                             viewModel.updateLiveUserTranscript("")
-                            scheduleRecognizerRestart(240L)
+                            scheduleRecognizerRestart(90L)
                         }
                     }
                 }
@@ -618,15 +620,15 @@ fun HomeScreen(
                     emptyTimeoutStreak = 0
                     latestPartialSpeech = part
                     viewModel.updateLiveUserTranscript(part)
-                    // 1.15s silence watchdog: avoids chopping mid-sentence pauses while catching OEM hangs reliably
+                    // Fast 480ms silence watchdog so quiet/short utterances send immediately
                     partialAutoCommitJob?.cancel()
                     partialAutoCommitJob = scope.launch {
-                        delay(1_150L)
+                        delay(480L)
                         val committed = latestPartialSpeech.trim()
                         if (!activeUttCommitted && committed == part.trim() && committed.length >= 2 &&
                             !isSpeaking && !viewModel.engineHub.isSpeakingOrEchoCooling()
                         ) {
-                            commitSpokenUtterance(committed, cancelRecognizer = true, restartDelayMs = 240L)
+                            commitSpokenUtterance(committed, cancelRecognizer = true, restartDelayMs = 90L)
                         }
                     }
                 }
@@ -641,9 +643,9 @@ fun HomeScreen(
             putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1_200L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 950L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1_000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 480L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 360L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 320L)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
                 allowLangDetection &&
                 config.preferredLanguage.equals("Auto", true)
@@ -743,13 +745,37 @@ fun HomeScreen(
                     !useLiveRealtime && handsFreeFallbackActive && viewModel.engineHub.isAudioActuallyPlaying.value && isHeadsetConnected()
                 }
                 if (bargedIn) {
-                    viewModel.engineHub.stopSpeaking()
-                    consecutiveSpeechErrors = 0
-                    emptyTimeoutStreak = 0
-                    if (hasSystemRecognizer && !forceGeminiAudioStt) useVadMode = false
-                    scheduleRecognizerRestart(120L)
+                    // Keep Diya speaking smoothly while showing LISTENING… until the user finishes speaking!
+                    isUserSpeakingDuringPlayback = true
+                    val wav = DiyaVadRecorder.captureSingleUtteranceWav(
+                        context = context,
+                        vadSensitivity = (config.vadSensitivity + 0.15f).coerceAtMost(0.95f),
+                        onAmplitude = { micRms = it },
+                        shouldAbort = { !handsFreeFallbackActive || useLiveRealtime },
+                    )
+                    isUserSpeakingDuringPlayback = false
+                    micRms = 0f
+                    if (wav != null && wav.size > 1600) {
+                        viewModel.processVadAudioWav(
+                            wavBytes = wav,
+                            allowInterruptActiveAudio = true,
+                            onFailure = {
+                                if (hasSystemRecognizer) {
+                                    consecutiveSpeechErrors = 0
+                                    emptyTimeoutStreak = 0
+                                    if (!forceGeminiAudioStt) useVadMode = false
+                                    scheduleRecognizerRestart(90L)
+                                }
+                            },
+                        )
+                    } else if (hasSystemRecognizer && !forceGeminiAudioStt && !viewModel.engineHub.isAudioActuallyPlaying.value) {
+                        useVadMode = false
+                        scheduleRecognizerRestart(90L)
+                    }
                 }
             }
+        } else if (!ttsActuallyPlaying) {
+            isUserSpeakingDuringPlayback = false
         }
     }
 
@@ -1321,7 +1347,7 @@ fun HomeScreen(
                 OrbVisualizer(
                     orbStyle = orbStyle,
                     orbTheme = orbTheme,
-                    isListening = isListening || (handsFreeFallbackActive && !isSpeaking && !isSending && !liveMuted),
+                    isListening = liveUserSpeaking || isUserSpeakingDuringPlayback || isListening || (handsFreeFallbackActive && !isSpeaking && !isSending && !liveMuted),
                     isSpeaking = isSpeaking,
                     isThinking = isSending || liveState == LiveConnectionState.CONNECTING,
                     amplitude = when {
@@ -1336,12 +1362,13 @@ fun HomeScreen(
 
                 Spacer(Modifier.height(12.dp))
 
-                val isOrbActive = !isAssistantSleeping && (isSpeaking || isListening || isSending || liveState == LiveConnectionState.CONNECTING)
+                val isOrbActive = !isAssistantSleeping && (liveUserSpeaking || isUserSpeakingDuringPlayback || isSpeaking || isListening || isSending || liveState == LiveConnectionState.CONNECTING)
                 Text(
                     text = when {
                         isAssistantSleeping -> "STANDBY • SAY 'HEY ${config.assistantName.uppercase()}'"
                         pendingReplyNotif != null && !isSpeaking && !isSending ->
                             "SPEAK REPLY: ${pendingReplyNotif!!.title.uppercase()} (OR 'SKIP')"
+                        liveUserSpeaking || isUserSpeakingDuringPlayback -> "LISTENING…"
                         isSpeaking && (ttsActuallyPlaying || liveSpeaking) -> "SPEAKING…"
                         isSpeaking -> "PREPARING…"
                         liveState == LiveConnectionState.CONNECTING -> "CONNECTING VOICE…"
@@ -1349,7 +1376,6 @@ fun HomeScreen(
                         isSending && streamingPreview.isNotBlank() -> "SPEAKING…"
                         isSending -> "${config.assistantName.uppercase()} IS THINKING…"
                         !hasMicPermission -> "ALLOW MIC (TAP ORB)"
-                        isListening && micRms > 0.14f -> "HEARING YOU…"
                         isListening || handsFreeFallbackActive -> "LISTENING…"
                         else -> "TAP OR SPEAK…"
                     },

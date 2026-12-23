@@ -59,8 +59,8 @@ object DiyaVadRecorder {
         val preRoll = ArrayDeque<ByteArray>(16)
         val pcmOut = ByteArrayOutputStream()
 
-        val baseThreshold = (0.026f - (vadSensitivity.coerceIn(0.1f, 0.95f) * 0.013f)).coerceIn(0.013f, 0.025f)
-        var noiseFloor = 0.006f
+        val baseThreshold = (0.014f - (vadSensitivity.coerceIn(0.1f, 0.95f) * 0.009f)).coerceIn(0.005f, 0.014f)
+        var noiseFloor = 0.0035f
         var calibratedFrames = 0
         var speechStarted = false
         var speechFrames = 0
@@ -102,21 +102,21 @@ object DiyaVadRecorder {
                     zeroFrames = 0
                 }
 
-                if (!speechStarted && calibratedFrames < 6) {
-                    noiseFloor = (((noiseFloor * calibratedFrames) + rms) / (calibratedFrames + 1)).coerceAtMost(0.036f)
+                if (!speechStarted && calibratedFrames < 4) {
+                    noiseFloor = (((noiseFloor * calibratedFrames) + rms) / (calibratedFrames + 1)).coerceAtMost(0.022f)
                     calibratedFrames++
                 }
 
-                val startThresh = maxOf(baseThreshold, noiseFloor * 2.1f).coerceAtMost(0.080f)
-                val sustainThresh = maxOf(baseThreshold * 0.58f, noiseFloor * 1.4f).coerceAtMost(0.058f)
+                val startThresh = maxOf(baseThreshold, noiseFloor * 1.45f).coerceAtMost(0.048f)
+                val sustainThresh = maxOf(baseThreshold * 0.50f, noiseFloor * 1.15f).coerceAtMost(0.032f)
 
-                onAmplitude(if (rms > noiseFloor * 1.25f) (rms * 11f).coerceIn(0.06f, 1.0f) else 0.03f)
+                onAmplitude(if (rms > noiseFloor * 1.15f) (rms * 14f).coerceIn(0.06f, 1.0f) else 0.03f)
 
                 val chunkCopy = frameBytes.copyOf(read * 2)
                 if (!speechStarted) {
                     if (preRoll.size >= 16) preRoll.removeFirst() // 480ms pre-roll so starting words are never clipped
                     preRoll.addLast(chunkCopy)
-                    if (calibratedFrames >= 5 && rms >= startThresh) {
+                    if (calibratedFrames >= 3 && rms >= startThresh) {
                         speechStarted = true
                         speechStartMs = System.currentTimeMillis()
                         speechFrames = 1
@@ -135,9 +135,7 @@ object DiyaVadRecorder {
                         silenceMs += 30L
                     }
                     val elapsedSpeechMs = System.currentTimeMillis() - speechStartMs
-                    // Never cut off mid-sentence! Give a generous natural pause window after short phrases
-                    // (e.g. "Ravi bhai..." -> pause -> "ko hi message bol").
-                    val requiredSilenceMs = computeAdaptiveSilenceCutoffMs(elapsedSpeechMs)
+                    val requiredSilenceMs = computeFastSilenceCutoffMs(elapsedSpeechMs)
                     if (silenceMs >= requiredSilenceMs || elapsedSpeechMs >= maxRecordMs) {
                         break
                     }
@@ -145,7 +143,7 @@ object DiyaVadRecorder {
             }
             if (shouldAbort()) return@withContext null
             val pcm = pcmOut.toByteArray()
-            if (speechFrames < 5 || pcm.size < 8_000) {
+            if (speechFrames < 3 || pcm.size < 4_800) {
                 return@withContext null
             }
             wrapPcmAsWav(pcm, sampleRate = sampleRate)
@@ -217,9 +215,9 @@ object DiyaVadRecorder {
                     continue
                 }
                 val threshold = if (isHeadset) {
-                    maxOf(0.07f, echoBaseline * 2.6f).coerceAtMost(0.28f)
+                    maxOf(0.028f, echoBaseline * 1.8f).coerceAtMost(0.14f)
                 } else {
-                    maxOf(0.45f, echoBaseline * 3.8f).coerceAtMost(0.68f)
+                    maxOf(0.24f, echoBaseline * 2.5f).coerceAtMost(0.48f)
                 }
                 if (rms >= threshold) {
                     streak++
@@ -301,6 +299,12 @@ object DiyaVadRecorder {
         header[43] = ((pcmData.size shr 24) and 0xff).toByte()
         return header + pcmData
     }
+
+    /**
+     * Ultra-fast silence cutoff for snappy conversational turns (360-420ms).
+     */
+    internal fun computeFastSilenceCutoffMs(elapsedSpeechMs: Long): Long =
+        if (elapsedSpeechMs < 1_800L) 420L else 360L
 
     /**
      * Prevents premature voice cutoffs on natural pauses (e.g. "Ravi bhai..." -> pause -> "ko hi message bol").

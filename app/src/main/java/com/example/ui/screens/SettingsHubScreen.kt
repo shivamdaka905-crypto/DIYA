@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Call
@@ -39,8 +40,11 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
@@ -102,7 +106,6 @@ import com.example.ui.components.DiyaSectionLabel
 import com.example.ui.components.DiyaSheetHeader
 import com.example.ui.components.DiyaStatusBanner
 import com.example.ui.components.DiyaTextField
-import com.example.ui.components.OrbVisualizer
 import com.example.ui.theme.DiyaBorder
 import com.example.ui.theme.DiyaError
 import com.example.ui.theme.DiyaGold
@@ -147,26 +150,35 @@ fun SettingsHubScreen(
     val recentNotifs by DiyaNotificationListener.notifications.collectAsState()
 
     var activeCategoryName by rememberSaveable {
-        mutableStateOf(if (openApiDialogInitially) SettingsCategory.AI_BRAIN.name else null)
+        mutableStateOf(if (openApiDialogInitially) SettingsCategory.AI.name else null)
     }
+    var activeSubPageName by rememberSaveable { mutableStateOf<String?>(null) }
+
     val activeCategory = activeCategoryName?.let { name ->
         SettingsCategory.entries.firstOrNull { it.name == name }
     }
+    val activeSubPage = activeSubPageName?.let { name ->
+        SettingsSubPage.entries.firstOrNull { it.name == name && it.parent == activeCategory }
+    }
 
     var showApiKeySheet by rememberSaveable { mutableStateOf(openApiDialogInitially) }
-    var showPersonaSheet by remember { mutableStateOf(false) }
+    var showVoicesSheet by remember { mutableStateOf(false) }
     var showPersonalitySheet by rememberSaveable { mutableStateOf(false) }
-    var showOrbSheet by remember { mutableStateOf(false) }
     var showNotifsSheet by remember { mutableStateOf(false) }
     var showGoogleSyncDialog by remember { mutableStateOf(false) }
 
     if (openApiDialogInitially && showApiKeySheet) {
-        activeCategoryName = SettingsCategory.AI_BRAIN.name
+        activeCategoryName = SettingsCategory.AI.name
+        activeSubPageName = null
         onConsumedInitialApiDialog()
     }
 
-    BackHandler(enabled = activeCategory != null) {
-        activeCategoryName = null
+    BackHandler(enabled = activeSubPage != null || activeCategory != null) {
+        if (activeSubPage != null) {
+            activeSubPageName = null
+        } else {
+            activeCategoryName = null
+        }
     }
 
     var hasContacts by remember {
@@ -253,23 +265,35 @@ fun SettingsHubScreen(
         AiProviderPreset.FIREBASE_CLOUD -> "Built-in Cloud Active"
         else -> "${provider.title} • ${config.customServerModel}"
     }
-    val voiceSummary = "${voices.size} voices • ${PersonaMode.safeFrom(config.personaMode).label} • ${if (config.mayaFullDuplexLive) "Maya Live" else config.preferredLanguage}"
+    val activeVoiceName = config.personaVoice.substringAfter("_").ifBlank { config.personaVoice }
+    val ttsMode = TtsEngineMode.safeFrom(config.ttsEngine)
+    val voiceSummary = "$activeVoiceName • ${ttsMode.label} • ${voices.size} voices"
+    val activePersona = PersonaMode.safeFrom(config.personaMode)
+    val assistantSummary = "${activePersona.label} • ${config.preferredLanguage} • ${config.assistantName}"
+    val appearanceSummary = "${OrbStyle.safeFrom(config.orbStyle).title} • ${OrbTheme.safeFrom(config.orbTheme).title}"
     val callPermCount = listOf(hasContacts, hasCallPhone, hasAnswerCalls, hasPhoneState, hasCallLog).count { it }
-    val callsSummary = "Auto-Answer ${if (config.autoAnswerCallsEnabled) "ON" else "OFF"} • $callPermCount/5 permissions"
-    val automationReadyCount = listOf(isDefaultAssistant, isBatteryUnrestricted, accessibilityReady, notifReady).count { it }
-    val automationSummary = "$automationReadyCount/4 system services active • WhatsApp ${if (config.whatsappAutoReplyEnabled) "Auto" else "Manual"}"
+    val phoneSummary = "Auto-Answer ${if (config.autoAnswerCallsEnabled) "ON" else "OFF"} • $callPermCount/5 perms"
+    val automationSummary = "WhatsApp ${if (config.whatsappAutoReplyEnabled) "Auto" else "Manual"} • Driving ${if (config.drivingModeEnabled) "ON" else "OFF"}"
+    val permissionsReadyCount = listOf(isDefaultAssistant, isBatteryUnrestricted, accessibilityReady, notifReady).count { it }
+    val permissionsSummary = "$permissionsReadyCount/4 system services enabled"
     val routinesSummary = if (config.wakeupEnabled) {
         "Daily wake-up at %02d:%02d".format(config.wakeupHour, config.wakeupMinute)
     } else {
-        "Daily briefing off • tap to configure"
+        "Daily briefing off"
     }
-    val updateSummary = when (updateStatus) {
+    val accountEmail = remember(signedInUid) { Firebase.auth.currentUser?.email.orEmpty() }
+    val accountSummary = if (signedInUid != null) {
+        accountEmail.ifBlank { "Google Cloud Sync active" }
+    } else {
+        "Local only • tap to sign in"
+    }
+    val appSummary = when (updateStatus) {
         is UpdateStatus.Available -> "Update ready: v${(updateStatus as UpdateStatus.Available).info.versionName}"
         is UpdateStatus.Downloading -> "Downloading update…"
         is UpdateStatus.ReadyToInstall -> "Ready to install update"
         is UpdateStatus.UpToDate -> "Up to date • v${BuildConfig.VERSION_NAME}"
         is UpdateStatus.Error -> "Check failed • v${BuildConfig.VERSION_NAME}"
-        else -> "v${BuildConfig.VERSION_NAME} • ${if (signedInUid != null) "Cloud Synced" else "Local Mode"}"
+        else -> "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
     }
 
     DiyaLuxuryBackdrop(imageAlpha = 0.55f) {
@@ -325,23 +349,51 @@ fun SettingsHubScreen(
 
                 item {
                     Column {
-                        DiyaSectionLabel("AI & Voice")
+                        DiyaSectionLabel("Intelligence")
                         DiyaGroupedCard {
                             DiyaRow(
                                 icon = Icons.Rounded.Key,
-                                title = SettingsCategory.AI_BRAIN.title,
+                                title = SettingsCategory.AI.title,
                                 subtitle = aiSummary,
                                 active = config.geminiApiKey.isNotBlank() || provider == AiProviderPreset.FIREBASE_CLOUD,
-                                onClick = { activeCategoryName = SettingsCategory.AI_BRAIN.name },
-                                modifier = Modifier.testTag(SettingsCategory.AI_BRAIN.testTag),
+                                onClick = {
+                                    activeCategoryName = SettingsCategory.AI.name
+                                    activeSubPageName = null
+                                },
+                                modifier = Modifier.testTag(SettingsCategory.AI.testTag),
                             )
                             DiyaInsetDivider()
                             DiyaRow(
                                 icon = Icons.Rounded.RecordVoiceOver,
-                                title = SettingsCategory.VOICE_APPEARANCE.title,
+                                title = SettingsCategory.VOICE.title,
                                 subtitle = voiceSummary,
-                                onClick = { activeCategoryName = SettingsCategory.VOICE_APPEARANCE.name },
-                                modifier = Modifier.testTag(SettingsCategory.VOICE_APPEARANCE.testTag),
+                                onClick = {
+                                    activeCategoryName = SettingsCategory.VOICE.name
+                                    activeSubPageName = null
+                                },
+                                modifier = Modifier.testTag(SettingsCategory.VOICE.testTag),
+                            )
+                            DiyaInsetDivider()
+                            DiyaRow(
+                                icon = Icons.Rounded.Person,
+                                title = SettingsCategory.ASSISTANT.title,
+                                subtitle = assistantSummary,
+                                onClick = {
+                                    activeCategoryName = SettingsCategory.ASSISTANT.name
+                                    activeSubPageName = null
+                                },
+                                modifier = Modifier.testTag(SettingsCategory.ASSISTANT.testTag),
+                            )
+                            DiyaInsetDivider()
+                            DiyaRow(
+                                icon = Icons.Rounded.Palette,
+                                title = SettingsCategory.APPEARANCE.title,
+                                subtitle = appearanceSummary,
+                                onClick = {
+                                    activeCategoryName = SettingsCategory.APPEARANCE.name
+                                    activeSubPageName = null
+                                },
+                                modifier = Modifier.testTag(SettingsCategory.APPEARANCE.testTag),
                             )
                         }
                     }
@@ -349,25 +401,43 @@ fun SettingsHubScreen(
 
                 item {
                     Column {
-                        DiyaSectionLabel("Phone & Automation")
+                        DiyaSectionLabel("Device")
                         DiyaGroupedCard {
                             DiyaRow(
                                 icon = Icons.Rounded.Call,
-                                title = SettingsCategory.CALLS_CONTACTS.title,
-                                subtitle = callsSummary,
+                                title = SettingsCategory.PHONE.title,
+                                subtitle = phoneSummary,
                                 statusTint = if (callPermCount == 5) DiyaSuccess else DiyaError,
                                 active = config.autoAnswerCallsEnabled,
-                                onClick = { activeCategoryName = SettingsCategory.CALLS_CONTACTS.name },
-                                modifier = Modifier.testTag(SettingsCategory.CALLS_CONTACTS.testTag),
+                                onClick = {
+                                    activeCategoryName = SettingsCategory.PHONE.name
+                                    activeSubPageName = null
+                                },
+                                modifier = Modifier.testTag(SettingsCategory.PHONE.testTag),
                             )
                             DiyaInsetDivider()
                             DiyaRow(
                                 icon = Icons.Rounded.Tune,
-                                title = SettingsCategory.AUTOMATION_PERMISSIONS.title,
+                                title = SettingsCategory.AUTOMATION.title,
                                 subtitle = automationSummary,
-                                statusTint = if (automationReadyCount == 4) DiyaSuccess else null,
-                                onClick = { activeCategoryName = SettingsCategory.AUTOMATION_PERMISSIONS.name },
-                                modifier = Modifier.testTag(SettingsCategory.AUTOMATION_PERMISSIONS.testTag),
+                                active = config.whatsappAutoReplyEnabled || config.drivingModeEnabled,
+                                onClick = {
+                                    activeCategoryName = SettingsCategory.AUTOMATION.name
+                                    activeSubPageName = null
+                                },
+                                modifier = Modifier.testTag(SettingsCategory.AUTOMATION.testTag),
+                            )
+                            DiyaInsetDivider()
+                            DiyaRow(
+                                icon = Icons.Rounded.Security,
+                                title = SettingsCategory.PERMISSIONS.title,
+                                subtitle = permissionsSummary,
+                                statusTint = if (permissionsReadyCount == 4) DiyaSuccess else null,
+                                onClick = {
+                                    activeCategoryName = SettingsCategory.PERMISSIONS.name
+                                    activeSubPageName = null
+                                },
+                                modifier = Modifier.testTag(SettingsCategory.PERMISSIONS.testTag),
                             )
                             DiyaInsetDivider()
                             DiyaRow(
@@ -375,7 +445,10 @@ fun SettingsHubScreen(
                                 title = SettingsCategory.ROUTINES.title,
                                 subtitle = routinesSummary,
                                 active = config.wakeupEnabled,
-                                onClick = { activeCategoryName = SettingsCategory.ROUTINES.name },
+                                onClick = {
+                                    activeCategoryName = SettingsCategory.ROUTINES.name
+                                    activeSubPageName = null
+                                },
                                 modifier = Modifier.testTag(SettingsCategory.ROUTINES.testTag),
                             )
                         }
@@ -384,12 +457,25 @@ fun SettingsHubScreen(
 
                 item {
                     Column {
-                        DiyaSectionLabel("Account & App")
+                        DiyaSectionLabel("System")
                         DiyaGroupedCard {
                             DiyaRow(
+                                icon = Icons.Rounded.AccountCircle,
+                                title = SettingsCategory.ACCOUNT.title,
+                                subtitle = accountSummary,
+                                statusTint = if (signedInUid != null) DiyaSuccess else null,
+                                active = signedInUid != null,
+                                onClick = {
+                                    activeCategoryName = SettingsCategory.ACCOUNT.name
+                                    activeSubPageName = null
+                                },
+                                modifier = Modifier.testTag(SettingsCategory.ACCOUNT.testTag),
+                            )
+                            DiyaInsetDivider()
+                            DiyaRow(
                                 icon = Icons.Rounded.SystemUpdate,
-                                title = SettingsCategory.APP_UPDATES.title,
-                                subtitle = updateSummary,
+                                title = SettingsCategory.APP.title,
+                                subtitle = appSummary,
                                 statusTint = when (updateStatus) {
                                     is UpdateStatus.Available,
                                     is UpdateStatus.ReadyToInstall,
@@ -399,8 +485,11 @@ fun SettingsHubScreen(
                                     else -> null
                                 },
                                 active = updateStatus is UpdateStatus.Available || updateStatus is UpdateStatus.ReadyToInstall,
-                                onClick = { activeCategoryName = SettingsCategory.APP_UPDATES.name },
-                                modifier = Modifier.testTag(SettingsCategory.APP_UPDATES.testTag),
+                                onClick = {
+                                    activeCategoryName = SettingsCategory.APP.name
+                                    activeSubPageName = null
+                                },
+                                modifier = Modifier.testTag(SettingsCategory.APP.testTag),
                             )
                         }
                     }
@@ -409,9 +498,17 @@ fun SettingsHubScreen(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SettingsCategoryBackHeader(
-                            title = activeCategory.title,
-                            subtitle = activeCategory.description,
-                            onBack = { activeCategoryName = null },
+                            title = activeSubPage?.title ?: activeCategory.title,
+                            subtitle = activeSubPage?.description ?: activeCategory.description,
+                            backContentDescription = if (activeSubPage != null) {
+                                "Back to ${activeCategory.title}"
+                            } else {
+                                "Back to Settings"
+                            },
+                            onBack = {
+                                if (activeSubPage != null) activeSubPageName = null
+                                else activeCategoryName = null
+                            },
                         )
                         if (statusBanner != null) {
                             DiyaStatusBanner(
@@ -423,29 +520,33 @@ fun SettingsHubScreen(
                 }
 
                 item {
-                    when (activeCategory) {
-                        SettingsCategory.AI_BRAIN -> AiBrainSettingsPage(
+                    when (activeSubPage) {
+                        SettingsSubPage.VOICE_TTS -> VoiceTtsSubPage(
                             config = config,
-                            provider = provider,
-                            onOpenApiSheet = {
-                                viewModel.clearTestResult()
-                                showApiKeySheet = true
-                            },
+                            viewModel = viewModel,
                         )
-
-                        SettingsCategory.VOICE_APPEARANCE -> VoiceAppearanceSettingsPage(
+                        SettingsSubPage.VOICE_LIVE_SPEECH -> VoiceLiveSpeechSubPage(
                             config = config,
+                            viewModel = viewModel,
+                        )
+                        SettingsSubPage.VOICE_DIAGNOSTICS -> VoiceDiagnosticsSubPage(
                             viewModel = viewModel,
                             nativeStatuses = nativeStatuses,
                             diagnosticReport = diagnosticReport,
-                            onOpenPersonaSheet = { showPersonaSheet = true },
-                            onOpenPersonalitySheet = { showPersonalitySheet = true },
-                            onOpenOrbSheet = { showOrbSheet = true },
                         )
-
-                        SettingsCategory.CALLS_CONTACTS -> CallsContactsSettingsPage(
+                        SettingsSubPage.ASSISTANT_LANGUAGE -> AssistantLanguageSubPage(
                             config = config,
                             viewModel = viewModel,
+                        )
+                        SettingsSubPage.ASSISTANT_PROFILE -> AssistantProfileSubPage(
+                            config = config,
+                            viewModel = viewModel,
+                        )
+                        SettingsSubPage.PHONE_AUTO_ANSWER -> PhoneAutoAnswerSubPage(
+                            config = config,
+                            viewModel = viewModel,
+                        )
+                        SettingsSubPage.PHONE_PERMISSIONS -> PhonePermissionsSubPage(
                             hasContacts = hasContacts,
                             hasCallPhone = hasCallPhone,
                             hasAnswerCalls = hasAnswerCalls,
@@ -453,31 +554,72 @@ fun SettingsHubScreen(
                             hasCallLog = hasCallLog,
                             onRequestPermissions = { req -> callPermsLauncher.launch(req) },
                         )
-
-                        SettingsCategory.AUTOMATION_PERMISSIONS -> AutomationPermissionsSettingsPage(
-                            config = config,
-                            viewModel = viewModel,
-                            isDefaultAssistant = isDefaultAssistant,
-                            isBatteryUnrestricted = isBatteryUnrestricted,
-                            accessibilityReady = accessibilityReady,
-                            notifReady = notifReady,
-                            recentNotifCount = recentNotifs.size,
-                            onSetDefaultAssistant = { launchDefaultAssistantPicker() },
-                            onOpenNotificationsSheet = { showNotifsSheet = true },
-                        )
-
-                        SettingsCategory.ROUTINES -> RoutinesSettingsPage(
-                            config = config,
-                            viewModel = viewModel,
-                        )
-
-                        SettingsCategory.APP_UPDATES -> AppUpdatesSettingsPage(
+                        SettingsSubPage.APP_UPDATE_SETUP -> AppUpdateSetupSubPage(
                             config = config,
                             viewModel = viewModel,
                             signedInUid = signedInUid,
-                            updateStatus = updateStatus,
-                            onOpenGoogleSyncDialog = { showGoogleSyncDialog = true },
                         )
+                        null -> when (activeCategory) {
+                            SettingsCategory.AI -> AiSettingsPage(
+                                config = config,
+                                provider = provider,
+                                onOpenApiSheet = {
+                                    viewModel.clearTestResult()
+                                    showApiKeySheet = true
+                                },
+                            )
+                            SettingsCategory.VOICE -> VoiceSettingsPage(
+                                config = config,
+                                voiceCount = voices.size,
+                                nativeStatuses = nativeStatuses,
+                                onOpenVoicesSheet = { showVoicesSheet = true },
+                                onOpenSubPage = { sub -> activeSubPageName = sub.name },
+                            )
+                            SettingsCategory.ASSISTANT -> AssistantSettingsPage(
+                                config = config,
+                                onOpenPersonalitySheet = { showPersonalitySheet = true },
+                                onOpenSubPage = { sub -> activeSubPageName = sub.name },
+                            )
+                            SettingsCategory.APPEARANCE -> AppearanceSettingsPage(
+                                config = config,
+                                viewModel = viewModel,
+                            )
+                            SettingsCategory.PHONE -> PhoneSettingsPage(
+                                config = config,
+                                viewModel = viewModel,
+                                grantedPermissionCount = callPermCount,
+                                onOpenSubPage = { sub -> activeSubPageName = sub.name },
+                            )
+                            SettingsCategory.AUTOMATION -> AutomationSettingsPage(
+                                config = config,
+                                viewModel = viewModel,
+                                notifReady = notifReady,
+                                recentNotifCount = recentNotifs.size,
+                                onOpenNotificationsSheet = { showNotifsSheet = true },
+                            )
+                            SettingsCategory.PERMISSIONS -> PermissionsSettingsPage(
+                                isDefaultAssistant = isDefaultAssistant,
+                                isBatteryUnrestricted = isBatteryUnrestricted,
+                                accessibilityReady = accessibilityReady,
+                                notifReady = notifReady,
+                                onSetDefaultAssistant = { launchDefaultAssistantPicker() },
+                            )
+                            SettingsCategory.ROUTINES -> RoutinesSettingsPage(
+                                config = config,
+                                viewModel = viewModel,
+                            )
+                            SettingsCategory.ACCOUNT -> AccountSettingsPage(
+                                viewModel = viewModel,
+                                signedInUid = signedInUid,
+                                onOpenGoogleSyncDialog = { showGoogleSyncDialog = true },
+                            )
+                            SettingsCategory.APP -> AppSettingsPage(
+                                config = config,
+                                viewModel = viewModel,
+                                updateStatus = updateStatus,
+                                onOpenSubPage = { sub -> activeSubPageName = sub.name },
+                            )
+                        }
                     }
                 }
             }
@@ -684,20 +826,17 @@ fun SettingsHubScreen(
         }
     }
 
-    // 2. IDENTITY, LANGUAGES & ALL 42 VOICES SHEET
-    if (showPersonaSheet) {
+    // 2. DEDICATED VOICE LIBRARY SHEET (ALL 42 VOICES ONLY)
+    if (showVoicesSheet) {
         ModalBottomSheet(
             onDismissRequest = {
                 viewModel.engineHub.stopVoiceSample()
-                showPersonaSheet = false
+                showVoicesSheet = false
             },
             containerColor = DiyaSurface,
             scrimColor = DiyaScrim,
             shape = RoundedCornerShape(topStart = DiyaTokens.SheetRadius, topEnd = DiyaTokens.SheetRadius),
         ) {
-            var assistantName by remember { mutableStateOf(config.assistantName) }
-            var userName by remember { mutableStateOf(config.userDisplayName) }
-            var favSong by remember { mutableStateOf(config.favouriteSong) }
             var voiceFilter by remember { mutableStateOf("All") }
             var voiceSearch by remember { mutableStateOf("") }
             val filteredVoices = remember(voices, voiceFilter, voiceSearch) {
@@ -717,16 +856,13 @@ fun SettingsHubScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = DiyaTokens.ScreenPadding)
-                    .verticalScroll(rememberScrollState()),
+                    .padding(horizontal = DiyaTokens.ScreenPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 DiyaSheetHeader(
-                    title = "Assistant & Voices (${voices.size})",
+                    title = "Voice Library (${voices.size})",
                     subtitle = "Selected: ${config.personaVoice.replace("_", " • ")}",
                 )
-
-                DiyaSectionLabel("Choose Voice (${filteredVoices.size} / ${voices.size} available)")
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -760,7 +896,7 @@ fun SettingsHubScreen(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(310.dp),
+                            .height(380.dp),
                     ) {
                         items(filteredVoices, key = { it.id }) { v ->
                             val selected = config.personaVoice == v.id
@@ -837,74 +973,7 @@ fun SettingsHubScreen(
                         }
                     }
                 }
-
-                val currentTtsMode = TtsEngineMode.safeFrom(config.ttsEngine)
-                DiyaSectionLabel("TTS Engine", modifier = Modifier.padding(top = 4.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TtsEngineMode.entries.forEach { mode ->
-                        DiyaChip(
-                            label = mode.label,
-                            selected = currentTtsMode == mode,
-                            onClick = { viewModel.saveAutomationToggles(ttsEngine = mode) },
-                        )
-                    }
-                }
-
-                DiyaSectionLabel("Language", modifier = Modifier.padding(top = 4.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf("Auto", "Maithili", "Nepali", "English", "Hindi", "Hinglish", "Bengali", "Marathi", "Tamil", "Telugu", "Japanese", "Spanish").forEach { lang ->
-                        DiyaChip(
-                            label = lang,
-                            selected = config.preferredLanguage.equals(lang, ignoreCase = true),
-                            onClick = { viewModel.saveIdentityAndVoice(preferredLanguage = lang) },
-                            modifier = Modifier.testTag("lang_chip_${lang.lowercase()}"),
-                        )
-                    }
-                }
-
-                DiyaSectionLabel("Identity & Name", modifier = Modifier.padding(top = 4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    DiyaTextField(
-                        value = assistantName,
-                        onValueChange = { assistantName = it },
-                        label = "Assistant Name",
-                        modifier = Modifier.weight(1f),
-                    )
-                    DiyaTextField(
-                        value = userName,
-                        onValueChange = { userName = it },
-                        label = "Your Name",
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                DiyaTextField(
-                    value = favSong,
-                    onValueChange = { favSong = it },
-                    label = "Favourite Song",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                DiyaPrimaryButton(
-                    text = "Save Name & Song",
-                    onClick = {
-                        viewModel.saveIdentityAndVoice(
-                            assistantName = assistantName,
-                            userDisplayName = userName,
-                            favouriteSong = favSong,
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(20.dp))
             }
         }
     }
@@ -1006,94 +1075,6 @@ fun SettingsHubScreen(
                         .fillMaxWidth()
                         .testTag("personality_select_button"),
                 )
-                Spacer(Modifier.height(20.dp))
-            }
-        }
-    }
-
-    // 4. ORB STYLE & COLOR THEME PICKER SHEET
-    if (showOrbSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showOrbSheet = false },
-            containerColor = DiyaSurface,
-            scrimColor = DiyaScrim,
-            shape = RoundedCornerShape(topStart = DiyaTokens.SheetRadius, topEnd = DiyaTokens.SheetRadius),
-        ) {
-            val currentStyle = OrbStyle.safeFrom(config.orbStyle)
-            val currentTheme = OrbTheme.safeFrom(config.orbTheme)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = DiyaTokens.ScreenPadding),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                DiyaSheetHeader(title = "Orb Style & Color Theme")
-                OrbVisualizer(
-                    orbStyle = currentStyle,
-                    orbTheme = currentTheme,
-                    isListening = false,
-                    isSpeaking = true,
-                    isThinking = false,
-                    amplitude = 0.5f,
-                    size = 132.dp,
-                )
-                DiyaSectionLabel("Color Theme", modifier = Modifier.align(Alignment.Start))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OrbTheme.entries.forEach { t ->
-                        DiyaChip(
-                            label = t.title,
-                            selected = t == currentTheme,
-                            onClick = { viewModel.saveIdentityAndVoice(orbTheme = t) },
-                        )
-                    }
-                }
-                DiyaSectionLabel("Orb Style", modifier = Modifier.align(Alignment.Start))
-                DiyaGroupedCard {
-                    LazyColumn(modifier = Modifier.height(210.dp)) {
-                        items(OrbStyle.entries) { st ->
-                            val selected = st == currentStyle
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(if (selected) DiyaGoldTint else DiyaSurface)
-                                    .clickable { viewModel.saveIdentityAndVoice(orbStyle = st) }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = st.title,
-                                        color = if (selected) DiyaGold else DiyaTextPrimary,
-                                        style = MaterialTheme.typography.titleMedium,
-                                    )
-                                    Text(
-                                        text = st.tagline,
-                                        color = DiyaTextSecondary,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                if (selected) {
-                                    Icon(
-                                        Icons.Rounded.CheckCircle,
-                                        contentDescription = "Selected",
-                                        tint = DiyaGold,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
-                            DiyaInsetDivider(insetStart = false)
-                        }
-                    }
-                }
                 Spacer(Modifier.height(20.dp))
             }
         }

@@ -394,6 +394,7 @@ class DiyaViewModel(
 
     val liveState: StateFlow<LiveConnectionState> = liveSession.connectionState
     val liveSpeaking: StateFlow<Boolean> = liveSession.isSpeaking
+    val liveUserSpeaking: StateFlow<Boolean> = liveSession.isUserSpeaking
     val liveAmplitude: StateFlow<Float> = liveSession.amplitude
     val liveMuted: StateFlow<Boolean> = liveSession.isMuted
     val liveError: StateFlow<String?> = liveSession.liveError
@@ -1940,14 +1941,14 @@ class DiyaViewModel(
                 if (canTrySingleHopLive) {
                     var liveReplyText = ""
                     val liveWarm = aiEngine.isChatVoiceWarm(cfg.geminiApiKey, cfg.personaVoice)
-                    val liveDeadlineMs = if (liveWarm) 2_200L else 3_200L
+                    val liveDeadlineMs = if (liveWarm) 1_600L else 2_600L
                     val liveOk = engineHub.playLivePcmStream(firstChunkDeadlineMs = liveDeadlineMs) { onPcmChunk ->
                         aiEngine.askAndSpeakLive(
                             userMessage = promptText,
                             config = cfg,
                             memories = allMemories,
                             recentMessages = recentMessages,
-                            firstChunkDeadlineMs = if (liveWarm) 2_000L else 3_000L,
+                            firstChunkDeadlineMs = if (liveWarm) 1_500L else 2_400L,
                             callbacks = LiveAskCallbacks(
                                 onFirstAudio = {
                                     _liveUserTranscript.value = ""
@@ -3306,9 +3307,15 @@ Is sab ko analyze karke ${cfg.userDisplayName} ko ek warm, energetic aur useful 
 
     fun processVadAudioWav(
         wavBytes: ByteArray,
+        allowInterruptActiveAudio: Boolean = false,
         onFailure: () -> Unit = {},
     ) {
-        if (_isSending.value || wavBytes.size < 2000 || engineHub.isAudioPlayingNow() || NativeEngineHub.isAnyAudioPlaying()) return
+        if (_isSending.value || wavBytes.size < 2000) return
+        if (!allowInterruptActiveAudio && (engineHub.isAudioPlayingNow() || NativeEngineHub.isAnyAudioPlaying())) return
+        if (allowInterruptActiveAudio) {
+            engineHub.stopSpeaking()
+            liveSession.interruptPlayback()
+        }
         _isSending.value = true
         _assistantError.value = null
         activeQueryJob?.cancel()
