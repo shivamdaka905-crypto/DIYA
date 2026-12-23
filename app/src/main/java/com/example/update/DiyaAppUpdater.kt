@@ -2,6 +2,8 @@ package com.example.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -392,6 +394,14 @@ class DiyaAppUpdater(
             _status.value = UpdateStatus.Error("Update file is missing. Please download again.")
             return
         }
+        if (!isApkSignatureCompatibleWithInstalled(apkFile)) {
+            pendingInstall = null
+            apkFile.delete()
+            _status.value = UpdateStatus.Error(
+                "This APK was built with a different signing certificate than your installed app. Install the latest AI Studio build once or push the updated workflow to GitHub first.",
+            )
+            return
+        }
         pendingInstall = info to apkFile
         if (!canInstallPackages(appContext)) {
             _status.value = UpdateStatus.NeedsInstallPermission(info, apkFile)
@@ -419,6 +429,43 @@ class DiyaAppUpdater(
         } else {
             pendingInstall = null
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isApkSignatureCompatibleWithInstalled(apkFile: File): Boolean {
+        return runCatching {
+            val pm = appContext.packageManager
+            val installedSigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val pi = pm.getPackageInfo(appContext.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                extractSignatureHashes(pi)
+            } else {
+                val pi = pm.getPackageInfo(appContext.packageName, PackageManager.GET_SIGNATURES)
+                extractSignatureHashes(pi)
+            }
+            val archiveSigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val pi = pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+                pi?.let { extractSignatureHashes(it) }.orEmpty()
+            } else {
+                val pi = pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNATURES)
+                pi?.let { extractSignatureHashes(it) }.orEmpty()
+            }
+            if (installedSigs.isEmpty() || archiveSigs.isEmpty()) return@runCatching true
+            installedSigs.any { it in archiveSigs }
+        }.getOrDefault(true)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractSignatureHashes(pi: PackageInfo): Set<String> {
+        val rawSigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val si = pi.signingInfo ?: return emptySet()
+            if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
+        } else {
+            pi.signatures
+        } ?: return emptySet()
+        val digest = MessageDigest.getInstance("SHA-256")
+        return rawSigs.map { sig ->
+            digest.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+        }.toSet()
     }
 
     private suspend fun fetchFromFirestore(): AppUpdateInfo? = withContext(Dispatchers.IO) {
@@ -453,9 +500,15 @@ class DiyaAppUpdater(
             if (ghManifestUrl != null) {
                 // 1) Rate-limit-free CDN manifest (zero api.github.com 60/hr IP limit on mobile carriers!)
                 val manifestResult = runCatching {
+                    val freshUrl = if ('?' in ghManifestUrl) {
+                        "$ghManifestUrl&ts=${System.currentTimeMillis()}"
+                    } else {
+                        "$ghManifestUrl?ts=${System.currentTimeMillis()}"
+                    }
                     val mReq = Request.Builder()
-                        .url(ghManifestUrl)
+                        .url(freshUrl)
                         .header("Accept", "application/json")
+                        .header("Cache-Control", "no-cache, no-store")
                         .header("User-Agent", "DiyaAndroidUpdater/${BuildConfig.VERSION_NAME}")
                         .build()
                     httpClient.newCall(mReq).execute().use { resp ->

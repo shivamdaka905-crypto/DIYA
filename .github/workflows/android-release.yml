@@ -37,6 +37,7 @@ jobs:
         env:
           DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
+          PROJECT_DEBUG_B64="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"
           if [ -f debug.keystore.base64 ]; then
             base64 --decode debug.keystore.base64 > debug.keystore
             echo "Restored debug.keystore from debug.keystore.base64."
@@ -44,16 +45,8 @@ jobs:
             printf '%s' "$DEBUG_KEYSTORE_B64" | base64 --decode > debug.keystore
             echo "Restored debug.keystore from DEBUG_KEYSTORE_BASE64 secret."
           else
-            echo "No keystore found — generating debug.keystore via keytool so build succeeds."
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+            printf '%s' "$PROJECT_DEBUG_B64" | base64 --decode > debug.keystore
+            echo "Restored matching project debug.keystore for consistent update signatures."
           fi
 
       - name: Restore google-services.json (optional secret)
