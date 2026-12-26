@@ -48,7 +48,6 @@ class DiyaNotificationListener : NotificationListenerService() {
             cacheReplyAction(sbn)
             cacheCallActions(sbn, notifyIncoming = true)
             maybeEmitIncomingMessage(sbn)
-            maybeAutoReplyWhatsApp(sbn)
         }
     }
 
@@ -191,41 +190,6 @@ class DiyaNotificationListener : NotificationListenerService() {
         _incomingMessages.tryEmit(item)
     }
 
-    private fun maybeAutoReplyWhatsApp(sbn: StatusBarNotification) {
-        if (!autoReplyEnabled && !drivingModeEnabled) return
-        val pkg = sbn.packageName
-        if (pkg != "com.whatsapp" && pkg != "com.whatsapp.w4b") return
-
-        val extras = sbn.notification?.extras ?: return
-        val isGroupSummary = (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
-        if (isGroupSummary) return
-
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty().trim()
-        if (title.isEmpty() || text.isEmpty()) return
-        if (DiyaWakeSleepHelper.isOtpMessage(text)) return
-
-        val key = "${sbn.key}_${sbn.postTime}"
-        if (repliedKeys.contains(key)) return
-
-        val replyAction = sbn.notification.actions?.firstOrNull { action ->
-            action.remoteInputs?.isNotEmpty() == true && action.actionIntent != null
-        } ?: return
-
-        val replyMessage = if (drivingModeEnabled) {
-            "Abhi drive kar raha hoon, thodi der me call/message karta hoon. — Diya"
-        } else {
-            "Abhi thoda busy hoon, Diya ne message note kar liya hai. Jaldi reply karta hoon!"
-        }
-
-        val sent = sendRemoteInputReply(this, replyAction, replyMessage)
-        if (sent) {
-            repliedKeys.add(key)
-            if (repliedKeys.size > 100) repliedKeys.clear()
-            Log.i(TAG, "Auto-replied on WhatsApp to $title")
-        }
-    }
-
     private fun refreshActive() {
         val list = runCatching { activeNotifications?.toList().orEmpty() }.getOrElse { emptyList() }
         val activeKeys = list.mapTo(HashSet()) { it.key }
@@ -324,13 +288,6 @@ class DiyaNotificationListener : NotificationListenerService() {
             "com.coloros.incallui",
         )
 
-        @Volatile
-        var autoReplyEnabled: Boolean = false
-
-        @Volatile
-        var drivingModeEnabled: Boolean = false
-
-        private val repliedKeys = HashSet<String>()
         private val announcedKeys = LinkedHashSet<String>()
         private val announcedCallKeys = LinkedHashSet<String>()
         private val replyActions = ConcurrentHashMap<String, Notification.Action>()

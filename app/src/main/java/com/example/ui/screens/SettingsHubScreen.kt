@@ -273,7 +273,11 @@ fun SettingsHubScreen(
     val appearanceSummary = "${OrbStyle.safeFrom(config.orbStyle).title} • ${OrbTheme.safeFrom(config.orbTheme).title}"
     val callPermCount = listOf(hasContacts, hasCallPhone, hasAnswerCalls, hasPhoneState, hasCallLog).count { it }
     val phoneSummary = "Auto-Answer ${if (config.autoAnswerCallsEnabled) "ON" else "OFF"} • $callPermCount/5 perms"
-    val automationSummary = "WhatsApp ${if (config.whatsappAutoReplyEnabled) "Auto" else "Manual"} • Driving ${if (config.drivingModeEnabled) "ON" else "OFF"}"
+    val automationSummary = if (config.autoReadNotifications) {
+        "Screen-off reading ON • ${recentNotifs.size} recent"
+    } else {
+        "Screen-off reading OFF • ${recentNotifs.size} recent"
+    }
     val permissionsReadyCount = listOf(isDefaultAssistant, isBatteryUnrestricted, accessibilityReady, notifReady).count { it }
     val permissionsSummary = "$permissionsReadyCount/4 system services enabled"
     val routinesSummary = if (config.wakeupEnabled) {
@@ -420,7 +424,7 @@ fun SettingsHubScreen(
                                 icon = Icons.Rounded.Tune,
                                 title = SettingsCategory.AUTOMATION.title,
                                 subtitle = automationSummary,
-                                active = config.whatsappAutoReplyEnabled || config.drivingModeEnabled,
+                                active = config.autoReadNotifications,
                                 onClick = {
                                     activeCategoryName = SettingsCategory.AUTOMATION.name
                                     activeSubPageName = null

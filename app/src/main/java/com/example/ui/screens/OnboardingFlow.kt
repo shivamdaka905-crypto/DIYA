@@ -407,18 +407,25 @@ fun OnboardingFlow(
                         )
                     }
 
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = if (isEnglish) "Tap to awaken Diya" else "Diya ko jagane ke liye tap karo",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DiyaTextTertiary,
-                    )
-
                     Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = DiyaGoldTint.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, DiyaGoldBorder.copy(alpha = 0.65f)),
+                    ) {
+                        Text(
+                            text = if (isEnglish) "Tap orb to awaken Diya" else "Diya ko jagane ke liye orb tap karo",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DiyaGold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
                     Text(
                         text = "D  I  Y  A",
                         style = MaterialTheme.typography.displaySmall.copy(
-                            letterSpacing = 6.sp,
+                            letterSpacing = 7.sp,
                             fontWeight = FontWeight.Bold,
                         ),
                         color = DiyaGold,
@@ -427,7 +434,7 @@ fun OnboardingFlow(
                     Text(
                         text = "MADE BY SHIVAM BANIYA.",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 1.8.sp,
+                            letterSpacing = 2.0.sp,
                             fontWeight = FontWeight.SemiBold,
                         ),
                         color = DiyaTextSecondary,

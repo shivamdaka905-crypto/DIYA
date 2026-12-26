@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -93,16 +94,18 @@ private data class RevealParticle(
     val phaseOffset: Float,
     val driftSpeed: Float,
     val isPearl: Boolean,
+    val isSoftBokeh: Boolean,
 )
 
 /**
  * Dedicated full-screen animated creator reveal shown immediately after
  * the "Diya • Made by Shivam Baniya." silk lotus doors open.
  *
- * Performance-engineered:
- *   - Infinite animations only run while `active == true`.
- *   - ZERO per-frame recomposition of the portrait card or layout (reads deferred to Canvas/graphicsLayer).
- *   - Cached background/aura/vignette brushes + GPU-translated sheen & GPU-scaled progress hairline.
+ * Visionary Edition:
+ *   - Counter-rotating calibrated golden astrolabe rings & dual glowing orbital satellites.
+ *   - Anamorphic horizontal light flare + volumetric champagne halo behind the arch.
+ *   - Double-beveled glass-prism portrait arch with dual diagonal prism sweep.
+ *   - Infinite animations only run while `active == true`; zero per-frame allocs.
  */
 @Composable
 fun CreatorRevealScreen(
@@ -116,14 +119,15 @@ fun CreatorRevealScreen(
     var exiting by remember { mutableStateOf(false) }
 
     val particles = remember {
-        List(24) { i ->
+        List(32) { i ->
             RevealParticle(
-                xFrac = ((i * 37) % 100) / 100f,
-                yFrac = ((i * 53) % 100) / 100f,
-                radiusDp = 1.8f + (i % 4) * 0.9f,
+                xFrac = ((i * 37 + 11) % 100) / 100f,
+                yFrac = ((i * 53 + 17) % 100) / 100f,
+                radiusDp = if (i % 6 == 0) 4.6f + (i % 3) * 1.4f else 1.6f + (i % 4) * 0.85f,
                 phaseOffset = i * 0.48f,
-                driftSpeed = 0.6f + (i % 5) * 0.14f,
+                driftSpeed = 0.58f + (i % 5) * 0.14f,
                 isPearl = i % 3 == 0,
+                isSoftBokeh = i % 6 == 0,
             )
         }
     }
@@ -200,7 +204,6 @@ fun CreatorRevealScreen(
         }
     }
 
-    // Pre-mount app/onboarding right before the exit fade begins
     LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
         snapshotFlow { timeline.value >= 0.78f }.first { it }
@@ -215,9 +218,26 @@ fun CreatorRevealScreen(
             bottomEnd = 34.dp,
         )
     }
+    val innerArchShape = remember {
+        RoundedCornerShape(
+            topStart = 132.dp,
+            topEnd = 132.dp,
+            bottomStart = 28.dp,
+            bottomEnd = 28.dp,
+        )
+    }
     val archBorderBrush = remember {
         Brush.linearGradient(
-            colors = listOf(DiyaGoldBright, DiyaGold, DiyaGoldDeep, DiyaGoldBright),
+            colors = listOf(Color(0xFFFFF8DC), DiyaGoldBright, DiyaGold, DiyaGoldDeep, DiyaGoldBright),
+        )
+    }
+    val innerRimBrush = remember {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.80f),
+                DiyaGoldBright.copy(alpha = 0.35f),
+                Color.Transparent,
+            ),
         )
     }
     val vignetteBrush = remember {
@@ -225,7 +245,7 @@ fun CreatorRevealScreen(
             colors = listOf(
                 Color.Transparent,
                 DiyaObsidian.copy(alpha = 0.56f),
-                DiyaObsidian.copy(alpha = 0.86f),
+                DiyaObsidian.copy(alpha = 0.88f),
             ),
         )
     }
@@ -238,11 +258,12 @@ fun CreatorRevealScreen(
         Brush.linearGradient(
             colors = listOf(
                 Color.Transparent,
-                Color.White.copy(alpha = 0.28f),
+                Color.White.copy(alpha = 0.30f),
+                Color(0xFFFFF6D6).copy(alpha = 0.16f),
                 Color.Transparent,
             ),
             start = Offset.Zero,
-            end = Offset(140f, 140f),
+            end = Offset(160f, 160f),
         )
     }
 
@@ -255,7 +276,7 @@ fun CreatorRevealScreen(
             }
             .drawWithCache {
                 val bgBrush = Brush.verticalGradient(
-                    colors = listOf(Color(0xFFFFFFFF), DiyaBackground, Color(0xFFF6EFE1)),
+                    colors = listOf(Color(0xFFFFFFFF), DiyaBackground, Color(0xFFF4ECDA)),
                 )
                 onDrawBehind { drawRect(bgBrush) }
             }
@@ -267,7 +288,7 @@ fun CreatorRevealScreen(
             }
             .testTag("creator_reveal_screen"),
     ) {
-        // Cached ambient aura, rotating orbital arcs, and floating particles
+        // Cached ambient aura, calibrated astrolabe arcs, anamorphic flare, and depth particles
         Spacer(
             modifier = Modifier
                 .fillMaxSize()
@@ -275,27 +296,45 @@ fun CreatorRevealScreen(
                     val w = size.width
                     val h = size.height
                     val cx = w * 0.5f
-                    val cy = h * 0.40f
-                    val ringRadius = (w * 0.40f).coerceAtMost(185.dp.toPx())
-                    val ringOuterOffset = 10.dp.toPx()
+                    val cy = h * 0.39f
+                    val ringRadius = (w * 0.42f).coerceAtMost(192.dp.toPx())
+                    val ringOuterOffset = 13.dp.toPx()
+                    val ringInnerOffset = 14.dp.toPx()
                     val ringSize = Size(ringRadius * 2f, ringRadius * 2f)
                     val outerRingSize = Size((ringRadius + ringOuterOffset) * 2f, (ringRadius + ringOuterOffset) * 2f)
-                    val innerTopLeft = Offset(cx - ringRadius, cy - ringRadius)
+                    val innerRingSize = Size((ringRadius - ringInnerOffset) * 2f, (ringRadius - ringInnerOffset) * 2f)
+                    val mainTopLeft = Offset(cx - ringRadius, cy - ringRadius)
                     val outerTopLeft = Offset(cx - ringRadius - ringOuterOffset, cy - ringRadius - ringOuterOffset)
-                    val innerStroke = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round)
+                    val innerTopLeft = Offset(cx - ringRadius + ringInnerOffset, cy - ringRadius + ringInnerOffset)
+                    val innerStroke = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
                     val outerStroke = Stroke(width = 1.0.dp.toPx(), cap = StrokeCap.Round)
-                    val dotRadius = 4.dp.toPx()
-                    val swayAmp = 10.dp.toPx()
-                    val driftAmp = 28.dp.toPx()
-                    val auraRadius = w * 0.62f
+                    val hairlineStroke = Stroke(width = 0.75.dp.toPx(), cap = StrokeCap.Round)
+                    val tickStrokePx = 0.9.dp.toPx()
+                    val dotRadius = 4.2.dp.toPx()
+                    val satHaloRadius = 11.dp.toPx()
+                    val swayAmp = 11.dp.toPx()
+                    val driftAmp = 32.dp.toPx()
+                    val auraRadius = w * 0.68f
                     val auraBrush = Brush.radialGradient(
                         colors = listOf(
-                            DiyaGoldBright.copy(alpha = 0.28f),
-                            Color(0xFFFFF4D2).copy(alpha = 0.22f),
+                            Color(0xFFFFF3C8).copy(alpha = 0.40f),
+                            DiyaGoldBright.copy(alpha = 0.24f),
+                            Color(0xFFFFF6DE).copy(alpha = 0.16f),
                             Color.Transparent,
                         ),
                         center = Offset(cx, cy),
                         radius = auraRadius,
+                    )
+                    val flareBrush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            DiyaGoldBright.copy(alpha = 0.34f),
+                            Color(0xFFFFFBEB).copy(alpha = 0.65f),
+                            DiyaGoldBright.copy(alpha = 0.34f),
+                            Color.Transparent,
+                        ),
+                        startX = cx - w * 0.48f,
+                        endX = cx + w * 0.48f,
                     )
 
                     onDrawBehind {
@@ -311,35 +350,91 @@ fun CreatorRevealScreen(
                             alpha = cardEnter,
                         )
 
+                        // Subtle horizontal anamorphic light flare passing behind the portrait crown
+                        val flareAlpha = cardEnter * (0.45f + 0.25f * sin(wave))
+                        drawLine(
+                            brush = flareBrush,
+                            start = Offset(cx - w * 0.48f, cy - 34.dp.toPx()),
+                            end = Offset(cx + w * 0.48f, cy - 34.dp.toPx()),
+                            strokeWidth = 2.6.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            alpha = flareAlpha,
+                        )
+
+                        // Concentric counter-rotating astrolabe orbital tracks
                         drawArc(
                             color = DiyaGold,
                             startAngle = orbit,
                             sweepAngle = 115f,
                             useCenter = false,
-                            topLeft = innerTopLeft,
+                            topLeft = mainTopLeft,
                             size = ringSize,
                             style = innerStroke,
-                            alpha = 0.34f * cardEnter,
+                            alpha = 0.42f * cardEnter,
                         )
                         drawArc(
                             color = DiyaGoldBright,
                             startAngle = orbit + 185f,
-                            sweepAngle = 82f,
+                            sweepAngle = 92f,
                             useCenter = false,
                             topLeft = outerTopLeft,
                             size = outerRingSize,
                             style = outerStroke,
-                            alpha = 0.45f * cardEnter,
+                            alpha = 0.48f * cardEnter,
+                        )
+                        drawArc(
+                            color = DiyaGoldDeep,
+                            startAngle = -orbit * 1.35f,
+                            sweepAngle = 76f,
+                            useCenter = false,
+                            topLeft = innerTopLeft,
+                            size = innerRingSize,
+                            style = hairlineStroke,
+                            alpha = 0.34f * cardEnter,
                         )
 
+                        // 24 calibrated radial dial ticks on the main orbital halo
+                        for (tick in 0 until 24) {
+                            val rad = Math.toRadians((tick * 15f + orbit * 0.4f).toDouble())
+                            val isMajor = tick % 3 == 0
+                            val tickInner = ringRadius + ringOuterOffset - (if (isMajor) 6.dp.toPx() else 3.dp.toPx())
+                            val tickOuter = ringRadius + ringOuterOffset
+                            drawLine(
+                                color = if (isMajor) DiyaGold else DiyaGoldBright,
+                                start = Offset(cx + cos(rad).toFloat() * tickInner, cy + sin(rad).toFloat() * tickInner),
+                                end = Offset(cx + cos(rad).toFloat() * tickOuter, cy + sin(rad).toFloat() * tickOuter),
+                                strokeWidth = tickStrokePx,
+                                cap = StrokeCap.Round,
+                                alpha = (if (isMajor) 0.50f else 0.25f) * cardEnter,
+                            )
+                        }
+
+                        // Primary orbital satellite with soft glow
                         val dotAngleRad = Math.toRadians((orbit + 115f).toDouble())
                         val dx = cx + cos(dotAngleRad).toFloat() * ringRadius
                         val dy = cy + sin(dotAngleRad).toFloat() * ringRadius
                         drawCircle(
-                            color = DiyaGoldBright,
-                            radius = dotRadius,
+                            color = DiyaGoldBright.copy(alpha = 0.24f),
+                            radius = satHaloRadius,
                             center = Offset(dx, dy),
-                            alpha = 0.85f * cardEnter,
+                            alpha = cardEnter,
+                        )
+                        drawCircle(
+                            color = Color.White,
+                            radius = dotRadius * 0.65f,
+                            center = Offset(dx, dy),
+                            alpha = 0.95f * cardEnter,
+                        )
+
+                        // Secondary counter-orbiting satellite
+                        val sat2AngleRad = Math.toRadians((-orbit * 1.35f + 76f).toDouble())
+                        val dx2 = cx + cos(sat2AngleRad).toFloat() * (ringRadius - ringInnerOffset)
+                        val dy2 = cy + sin(sat2AngleRad).toFloat() * (ringRadius - ringInnerOffset)
+                        drawCircle(
+                            color = DiyaGoldBright,
+                            radius = 2.8.dp.toPx(),
+                            center = Offset(dx2, dy2),
+                            alpha = 0.78f * cardEnter,
                         )
 
                         for (i in particles.indices) {
@@ -347,12 +442,12 @@ fun CreatorRevealScreen(
                             val yOffset = (t * 0.25f * p.driftSpeed + p.phaseOffset) % 1f
                             val px = w * p.xFrac + sin(wave + p.phaseOffset) * swayAmp
                             val py = h * (p.yFrac * 0.85f + 0.08f) - yOffset * driftAmp
-                            val pAlpha = (0.35f + 0.45f * sin(wave + p.phaseOffset * 1.4f)).coerceIn(0.15f, 0.85f) * cardEnter
+                            val pAlpha = (0.35f + 0.45f * sin(wave + p.phaseOffset * 1.4f)).coerceIn(0.15f, 0.88f) * cardEnter
                             drawCircle(
                                 color = if (p.isPearl) Color.White else DiyaGoldBright,
                                 radius = p.radiusDp.dp.toPx(),
                                 center = Offset(px, py),
-                                alpha = pAlpha,
+                                alpha = pAlpha * (if (p.isSoftBokeh) 0.34f else 0.95f),
                             )
                         }
                     }
@@ -367,9 +462,9 @@ fun CreatorRevealScreen(
                 .padding(horizontal = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(modifier = Modifier.weight(0.45f))
+            Spacer(modifier = Modifier.weight(0.42f))
 
-            // Sculpted arched portrait card promoted cleanly to its own GPU RenderNode
+            // Double-beveled sculpted arched portrait card promoted cleanly to its own GPU RenderNode
             Box(
                 contentAlignment = Alignment.BottomCenter,
                 modifier = Modifier.graphicsLayer {
@@ -385,14 +480,14 @@ fun CreatorRevealScreen(
                 Surface(
                     shape = portraitArchShape,
                     color = Color(0xFFFDFBF7),
-                    border = BorderStroke(width = 2.dp, brush = archBorderBrush),
+                    border = BorderStroke(width = 2.2.dp, brush = archBorderBrush),
                     modifier = Modifier
-                        .size(width = 264.dp, height = 342.dp)
+                        .size(width = 266.dp, height = 344.dp)
                         .shadow(
-                            elevation = 20.dp,
+                            elevation = 22.dp,
                             shape = portraitArchShape,
                             ambientColor = DiyaShadowWarm,
-                            spotColor = DiyaGold.copy(alpha = 0.42f),
+                            spotColor = DiyaGold.copy(alpha = 0.46f),
                         ),
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -404,13 +499,21 @@ fun CreatorRevealScreen(
                             modifier = Modifier.fillMaxSize(),
                         )
 
-                        // GPU-translated diagonal glass sheen (zero Brush rebuild per frame!)
+                        // Delicate inner pearl rim bezel inside the 24K gold arch frame
                         Box(
                             modifier = Modifier
-                                .size(width = 180.dp, height = 520.dp)
+                                .fillMaxSize()
+                                .padding(4.dp)
+                                .border(1.dp, innerRimBrush, innerArchShape),
+                        )
+
+                        // GPU-translated diagonal glass-prism sheen (zero Brush rebuild per frame!)
+                        Box(
+                            modifier = Modifier
+                                .size(width = 190.dp, height = 540.dp)
                                 .graphicsLayer {
                                     rotationZ = 22f
-                                    translationX = (sheenSlide.value - 0.15f) * 320.dp.toPx()
+                                    translationX = (sheenSlide.value - 0.15f) * 330.dp.toPx()
                                     translationY = -70.dp.toPx()
                                 }
                                 .background(sheenBandBrush),
@@ -420,7 +523,7 @@ fun CreatorRevealScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(112.dp)
+                                .height(118.dp)
                                 .align(Alignment.BottomCenter)
                                 .background(vignetteBrush),
                         )
@@ -444,7 +547,7 @@ fun CreatorRevealScreen(
                                     fontFamily = DisplayFont,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 10.5.sp,
-                                    letterSpacing = 2.0.sp,
+                                    letterSpacing = 2.1.sp,
                                     color = Color(0xFFFFF8E8),
                                 ),
                             )
@@ -459,10 +562,15 @@ fun CreatorRevealScreen(
                     border = BorderStroke(2.dp, DiyaGoldBright),
                     modifier = Modifier
                         .offset(y = 20.dp)
-                        .size(44.dp)
-                        .shadow(10.dp, CircleShape, ambientColor = DiyaShadowWarm),
+                        .size(46.dp)
+                        .shadow(12.dp, CircleShape, ambientColor = DiyaShadowWarm),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .border(0.8.dp, DiyaGold.copy(alpha = 0.5f), CircleShape),
+                        )
                         Text(
                             text = "SB",
                             style = TextStyle(
@@ -477,23 +585,40 @@ fun CreatorRevealScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(42.dp))
+            Spacer(modifier = Modifier.height(40.dp))
 
-            Text(
-                text = "MADE BY",
-                style = TextStyle(
-                    fontFamily = InterFont,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.5.sp,
-                    letterSpacing = 3.2.sp,
-                    color = DiyaGoldDeep,
-                ),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.graphicsLayer {
                     alpha = ((timeline.value - 0.16f) / 0.24f).coerceIn(0f, 1f).let { silkEase.transform(it) }
                 },
-            )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(22.dp)
+                        .height(1.dp)
+                        .background(Brush.horizontalGradient(listOf(Color.Transparent, DiyaGold))),
+                )
+                Text(
+                    text = "MADE BY",
+                    style = TextStyle(
+                        fontFamily = InterFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.5.sp,
+                        letterSpacing = 3.4.sp,
+                        color = DiyaGoldDeep,
+                    ),
+                )
+                Box(
+                    modifier = Modifier
+                        .width(22.dp)
+                        .height(1.dp)
+                        .background(Brush.horizontalGradient(listOf(DiyaGold, Color.Transparent))),
+                )
+            }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(5.dp))
 
             Box(
                 modifier = Modifier.graphicsLayer {
@@ -515,7 +640,7 @@ fun CreatorRevealScreen(
                     fontFamily = InterFont,
                     fontWeight = FontWeight.Medium,
                     fontSize = 13.5.sp,
-                    letterSpacing = 1.2.sp,
+                    letterSpacing = 1.4.sp,
                     color = DiyaTextSecondary,
                 ),
                 modifier = Modifier.graphicsLayer {
@@ -525,10 +650,10 @@ fun CreatorRevealScreen(
 
             Spacer(modifier = Modifier.weight(0.65f))
 
-            // GPU-scaled gold progress hairline (zero layout passes per frame!)
+            // GPU-scaled gold progress hairline
             Box(
                 modifier = Modifier
-                    .width(148.dp)
+                    .width(156.dp)
                     .height(3.dp)
                     .clip(CircleShape)
                     .background(DiyaGoldTint),
@@ -549,7 +674,7 @@ fun CreatorRevealScreen(
 
             Surface(
                 shape = CircleShape,
-                color = DiyaGoldTint.copy(alpha = 0.85f),
+                color = DiyaGoldTint.copy(alpha = 0.90f),
                 border = BorderStroke(1.dp, DiyaGoldBorder),
                 modifier = Modifier
                     .height(48.dp)

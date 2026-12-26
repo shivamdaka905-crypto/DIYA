@@ -1316,10 +1316,10 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         HomeMiniStatPill(
-                            label = "Mode",
-                            value = if (config.drivingModeEnabled) "Driving" else "Active",
+                            label = "Voice",
+                            value = if (config.mayaFullDuplexLive) "Instant" else "Standard",
                             modifier = Modifier.weight(1f),
-                            onClick = { viewModel.saveAutomationToggles(drivingModeEnabled = !config.drivingModeEnabled) },
+                            onClick = { viewModel.saveMayaFullDuplexLive(!config.mayaFullDuplexLive) },
                         )
                         HomeMiniStatPill(
                             label = "Tasks",

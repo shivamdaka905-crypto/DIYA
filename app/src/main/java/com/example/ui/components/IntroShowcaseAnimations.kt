@@ -100,14 +100,14 @@ fun CosmicParticleField(
     modifier: Modifier = Modifier,
 ) {
     val stars = remember {
-        List(32) { i ->
+        List(44) { i ->
             StarSeed(
                 xFrac = ((i * 37 + 13) % 100) / 100f,
                 yFrac = ((i * 61 + 29) % 100) / 100f,
-                radiusDp = 1.0f + (i % 3) * 0.7f,
-                speed = 0.5f + (i % 5) * 0.25f,
+                radiusDp = if (i % 7 == 0) 3.4f + (i % 3) * 1.1f else 1.0f + (i % 3) * 0.7f,
+                speed = 0.45f + (i % 5) * 0.24f,
                 phase = i * 0.55f,
-                isAccent = i % 4 == 0,
+                isAccent = i % 3 == 0,
             )
         }
     }
@@ -129,23 +129,25 @@ fun CosmicParticleField(
                 val w = size.width
                 val h = size.height
                 val mistCenter = Offset(w * 0.5f, h * 0.34f)
-                val mistRadius = w * 0.58f
+                val mistRadius = w * 0.64f
                 val goldMistBrush = Brush.radialGradient(
-                    colors = listOf(DiyaGold, Color.Transparent),
+                    colors = listOf(Color(0xFFFFF4D2), DiyaGold.copy(alpha = 0.5f), Color.Transparent),
                     center = mistCenter,
                     radius = mistRadius,
                 )
                 val slateMistBrush = Brush.radialGradient(
-                    colors = listOf(DiyaTextSecondary, Color.Transparent),
+                    colors = listOf(DiyaGold.copy(alpha = 0.35f), DiyaTextSecondary.copy(alpha = 0.28f), Color.Transparent),
                     center = mistCenter,
                     radius = mistRadius,
                 )
-                val dxAmp = 10.dp.toPx()
+                val haloStroke1 = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.9.dp.toPx())
+                val haloStroke2 = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.7.dp.toPx())
+                val dxAmp = 11.dp.toPx()
                 val twoPi = (2f * PI).toFloat()
 
                 onDrawBehind {
                     val d = drift.value
-                    val mistAlpha = if (isSpeaking) 0.10f else 0.05f
+                    val mistAlpha = if (isSpeaking) 0.16f else 0.08f
                     drawCircle(
                         brush = if (beatIndex % 2 == 0) goldMistBrush else slateMistBrush,
                         radius = mistRadius,
@@ -153,19 +155,37 @@ fun CosmicParticleField(
                         alpha = mistAlpha,
                     )
 
-                    val speakingScale = if (isSpeaking) 0.55f else 0.32f
+                    // Subtle visionary horizon halo rings breathing with Diya's voice
+                    val breath = 1f + sin(d * 2f) * 0.03f
+                    drawCircle(
+                        color = DiyaGold,
+                        radius = w * 0.42f * breath,
+                        center = mistCenter,
+                        style = haloStroke1,
+                        alpha = if (isSpeaking) 0.14f else 0.07f,
+                    )
+                    drawCircle(
+                        color = DiyaGoldBorder,
+                        radius = w * 0.62f * (2f - breath),
+                        center = mistCenter,
+                        style = haloStroke2,
+                        alpha = if (isSpeaking) 0.10f else 0.05f,
+                    )
+
+                    val speakingScale = if (isSpeaking) 0.68f else 0.38f
                     for (i in stars.indices) {
                         val s = stars[i]
                         val dx = sin(d * s.speed + s.phase) * dxAmp
                         val dy = ((s.yFrac - (d / twoPi) * 0.08f * s.speed) % 1f).let {
                             if (it < 0f) it + 1f else it
                         } * h
-                        val twinkle = 0.15f + 0.45f * abs(sin(d * 1.2f + s.phase))
+                        val twinkle = 0.18f + 0.50f * abs(sin(d * 1.2f + s.phase))
+                        val isBokeh = s.radiusDp > 3f
                         drawCircle(
                             color = if (s.isAccent) DiyaGold else DiyaTextSecondary,
                             radius = s.radiusDp.dp.toPx(),
                             center = Offset((s.xFrac * w + dx).coerceIn(0f, w), dy),
-                            alpha = twinkle * speakingScale,
+                            alpha = twinkle * speakingScale * (if (isBokeh) 0.36f else 1f),
                         )
                     }
                 }
@@ -805,7 +825,7 @@ fun UniverseOrbitRing(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(12000, easing = LinearEasing),
+            animation = tween(14000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "orbitAngle",
@@ -821,21 +841,70 @@ fun UniverseOrbitRing(
     )
 
     Box(
-        modifier = modifier.size(230.dp),
+        modifier = modifier.size(236.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val radiusPx = 104.dp
+        // Precision concentric golden orbital tracks & counter-rotating pulse arcs
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val trackR = 104.dp.toPx()
+                    val outerArcR = 114.dp.toPx()
+                    val trackStroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+                    val arcStroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = 1.3.dp.toPx(),
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    )
+                    val outerTopLeft = Offset(cx - outerArcR, cy - outerArcR)
+                    val outerSize = androidx.compose.ui.geometry.Size(outerArcR * 2f, outerArcR * 2f)
+
+                    onDrawBehind {
+                        drawCircle(
+                            color = DiyaGoldBorder,
+                            radius = trackR,
+                            center = Offset(cx, cy),
+                            style = trackStroke,
+                            alpha = 0.42f,
+                        )
+                        drawArc(
+                            color = DiyaGold,
+                            startAngle = -orbitAngle * 1.3f,
+                            sweepAngle = 72f,
+                            useCenter = false,
+                            topLeft = outerTopLeft,
+                            size = outerSize,
+                            style = arcStroke,
+                            alpha = 0.48f,
+                        )
+                        drawArc(
+                            color = DiyaGold,
+                            startAngle = -orbitAngle * 1.3f + 180f,
+                            sweepAngle = 72f,
+                            useCenter = false,
+                            topLeft = outerTopLeft,
+                            size = outerSize,
+                            style = arcStroke,
+                            alpha = 0.48f,
+                        )
+                    }
+                },
+        )
+
+        val radiusDp = 104.dp
         icons.forEachIndexed { idx, icon ->
             val angleDeg = orbitAngle + (idx * (360f / icons.size))
             val angleRad = (angleDeg * PI / 180.0).toFloat()
-            val x = (cos(angleRad.toDouble()) * radiusPx.value).dp
-            val y = (sin(angleRad.toDouble()) * radiusPx.value).dp
+            val x = (cos(angleRad.toDouble()) * radiusDp.value).dp
+            val y = (sin(angleRad.toDouble()) * radiusDp.value).dp
 
             Surface(
                 shape = CircleShape,
-                color = DiyaSurfaceRaised,
-                border = BorderStroke(1.dp, DiyaGoldBorder),
-                shadowElevation = 4.dp,
+                color = DiyaSurface.copy(alpha = 0.96f),
+                border = BorderStroke(1.1.dp, DiyaGoldBorder),
+                shadowElevation = 5.dp,
                 modifier = Modifier
                     .size(36.dp)
                     .graphicsLayer {

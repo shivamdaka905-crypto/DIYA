@@ -25,10 +25,8 @@ import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.MarkChatRead
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -307,22 +305,6 @@ fun AutomationSettingsPage(
         Column {
             DiyaSectionLabel("Messages")
             DiyaGroupedCard {
-                DiyaToggleRow(
-                    icon = Icons.Rounded.MarkChatRead,
-                    title = "WhatsApp Auto-Reply",
-                    subtitle = "Automatically reply to WhatsApp notifications when busy",
-                    checked = config.whatsappAutoReplyEnabled,
-                    onCheckedChange = { viewModel.saveAutomationToggles(whatsappAutoReplyEnabled = it) },
-                )
-                DiyaInsetDivider()
-                DiyaToggleRow(
-                    icon = Icons.Rounded.DirectionsCar,
-                    title = "Driving Mode",
-                    subtitle = "Send hands-free auto-replies on WhatsApp while driving",
-                    checked = config.drivingModeEnabled,
-                    onCheckedChange = { viewModel.saveAutomationToggles(drivingModeEnabled = it) },
-                )
-                DiyaInsetDivider()
                 DiyaToggleRow(
                     icon = Icons.Rounded.NotificationsActive,
                     title = "Read Messages (Screen Off)",

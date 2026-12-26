@@ -39,8 +39,6 @@ class LocalServerPreferences(context: Context) {
         val DEEPGRAM_API_KEY = stringPreferencesKey("deepgram_api_key")
         val YOUTUBE_API_KEY = stringPreferencesKey("youtube_api_key")
         val FAVOURITE_SONG = stringPreferencesKey("favourite_song")
-        val DRIVING_MODE = booleanPreferencesKey("driving_mode_enabled")
-        val WHATSAPP_AUTOREPLY = booleanPreferencesKey("whatsapp_autoreply_enabled")
         val AUTO_READ_NOTIFS = booleanPreferencesKey("auto_read_notifications")
         val WAKE_WORD = booleanPreferencesKey("wake_word_enabled")
         val BARGE_IN = booleanPreferencesKey("barge_in_enabled")
@@ -103,8 +101,6 @@ class LocalServerPreferences(context: Context) {
             deepgramApiKey = p[Keys.DEEPGRAM_API_KEY] ?: "",
             youtubeApiKey = p[Keys.YOUTUBE_API_KEY] ?: "",
             favouriteSong = p[Keys.FAVOURITE_SONG] ?: "Kesariya",
-            drivingModeEnabled = p[Keys.DRIVING_MODE] ?: false,
-            whatsappAutoReplyEnabled = p[Keys.WHATSAPP_AUTOREPLY] ?: false,
             autoReadNotifications = p[Keys.AUTO_READ_NOTIFS] ?: true,
             wakeWordEnabled = p[Keys.WAKE_WORD] ?: false,
             bargeInEnabled = p[Keys.BARGE_IN] ?: true,
@@ -239,8 +235,6 @@ class LocalServerPreferences(context: Context) {
     }
 
     suspend fun saveAutomationToggles(
-        drivingModeEnabled: Boolean? = null,
-        whatsappAutoReplyEnabled: Boolean? = null,
         autoReadNotifications: Boolean? = null,
         wakeWordEnabled: Boolean? = null,
         bargeInEnabled: Boolean? = null,
@@ -248,8 +242,6 @@ class LocalServerPreferences(context: Context) {
         ttsEngine: TtsEngineMode? = null,
     ) {
         appContext.diyaDataStore.edit { p ->
-            drivingModeEnabled?.let { p[Keys.DRIVING_MODE] = it }
-            whatsappAutoReplyEnabled?.let { p[Keys.WHATSAPP_AUTOREPLY] = it }
             autoReadNotifications?.let { p[Keys.AUTO_READ_NOTIFS] = it }
             wakeWordEnabled?.let { p[Keys.WAKE_WORD] = it }
             bargeInEnabled?.let { p[Keys.BARGE_IN] = it }

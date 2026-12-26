@@ -431,8 +431,6 @@ class DiyaViewModel(
         }
         viewModelScope.launch {
             config.collect { cfg ->
-                DiyaNotificationListener.autoReplyEnabled = cfg.whatsappAutoReplyEnabled
-                DiyaNotificationListener.drivingModeEnabled = cfg.drivingModeEnabled
                 val cleanKey = cfg.geminiApiKey.trim()
                 val personaKey = "${cfg.personaMode}:${cfg.customPersonaPrompt}"
                 if (cleanKey.isNotEmpty() && (
@@ -1418,8 +1416,6 @@ class DiyaViewModel(
     }
 
     fun saveAutomationToggles(
-        drivingModeEnabled: Boolean? = null,
-        whatsappAutoReplyEnabled: Boolean? = null,
         autoReadNotifications: Boolean? = null,
         wakeWordEnabled: Boolean? = null,
         bargeInEnabled: Boolean? = null,
@@ -1428,8 +1424,6 @@ class DiyaViewModel(
     ) {
         viewModelScope.launch {
             localPrefs.saveAutomationToggles(
-                drivingModeEnabled = drivingModeEnabled,
-                whatsappAutoReplyEnabled = whatsappAutoReplyEnabled,
                 autoReadNotifications = autoReadNotifications,
                 wakeWordEnabled = wakeWordEnabled,
                 bargeInEnabled = bargeInEnabled,

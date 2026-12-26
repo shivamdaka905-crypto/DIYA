@@ -102,7 +102,7 @@ enum class SettingsCategory(
     ),
     AUTOMATION(
         title = "Automation",
-        description = "WhatsApp auto-reply, driving mode & notifications",
+        description = "Screen-off message reading & notifications",
         testTag = "settings_category_automation",
     ),
     PERMISSIONS(

@@ -195,8 +195,6 @@ data class LocalAppConfig(
     val deepgramApiKey: String = "",
     val youtubeApiKey: String = "",
     val favouriteSong: String = "Kesariya",
-    val drivingModeEnabled: Boolean = false,
-    val whatsappAutoReplyEnabled: Boolean = false,
     val autoReadNotifications: Boolean = true,
     val wakeWordEnabled: Boolean = false,
     val bargeInEnabled: Boolean = true,
