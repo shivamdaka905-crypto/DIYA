@@ -51,11 +51,13 @@ import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -200,6 +202,8 @@ fun HomeScreen(
     val browserUrl by viewModel.browserUrl.collectAsState()
     val showWebStudio by viewModel.showWebStudio.collectAsState()
     val showMarketingHub by viewModel.showMarketingHub.collectAsState()
+    val showVideoDownloader by viewModel.showVideoDownloader.collectAsState()
+    val detectedVideoLink by viewModel.detectedVideoLink.collectAsState()
     val stopwatchRunning by viewModel.stopwatchRunning.collectAsState()
     val stopwatchElapsedMs by viewModel.stopwatchElapsedMs.collectAsState()
     val stopwatchLaps by viewModel.stopwatchLaps.collectAsState()
@@ -250,6 +254,7 @@ fun HomeScreen(
     var showImageGenDialog by remember { mutableStateOf(false) }
     var showPhoneAgentDialog by remember { mutableStateOf(false) }
     var showLangMenu by remember { mutableStateOf(false) }
+    var showStudioQuickMenu by remember { mutableStateOf(false) }
     var attachedImageUri by remember { mutableStateOf<Uri?>(null) }
 
     // Prioritize Google/System Cloud RecognitionService whenever Gemini raw-audio isn't active or fails,
@@ -282,6 +287,7 @@ fun HomeScreen(
     }
 
     LaunchedEffect(Unit) {
+        viewModel.inspectClipboardForVideoLink()
         if (viewModel.consumeHomeGreetingNeeded()) {
             viewModel.playHomeGreetingVoice(
                 isEnglish = config.preferredLanguage.equals("English", ignoreCase = true),
@@ -1079,6 +1085,15 @@ fun HomeScreen(
                         viewModel.openWebStudio()
                     }
                     DrawerBoldItem(
+                        icon = Icons.Rounded.DownloadForOffline,
+                        title = "Video Downloader",
+                        subtitle = "YouTube • IG • FB • Any Link",
+                        testTag = "drawer_video_downloader",
+                    ) {
+                        scope.launch { drawerState.close() }
+                        viewModel.openVideoDownloader()
+                    }
+                    DrawerBoldItem(
                         icon = Icons.Rounded.Language,
                         title = "Smart AI Browser",
                         subtitle = "Search & AI Read",
@@ -1198,6 +1213,7 @@ fun HomeScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f),
                     ) {
                         Surface(
                             shape = CircleShape,
@@ -1226,6 +1242,7 @@ fun HomeScreen(
                             shadowElevation = 4.dp,
                             border = BorderStroke(1.dp, if (isListening || isSpeaking) DiyaGold else DiyaGoldBorder.copy(alpha = 0.65f)),
                             modifier = Modifier
+                                .weight(1f, fill = false)
                                 .clip(RoundedCornerShape(DiyaTokens.PillRadius))
                                 .clickable { onOpenSettings() },
                         ) {
@@ -1256,6 +1273,70 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Box {
+                            Surface(
+                                shape = CircleShape,
+                                color = DiyaSurface.copy(alpha = 0.94f),
+                                shadowElevation = 4.dp,
+                                border = BorderStroke(1.dp, DiyaGoldBorder.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable { showStudioQuickMenu = true }
+                                    .testTag("home_more_menu_button"),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MoreVert,
+                                        contentDescription = "Studios & Video Downloader Menu",
+                                        tint = DiyaObsidian,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = showStudioQuickMenu,
+                                onDismissRequest = { showStudioQuickMenu = false },
+                                modifier = Modifier.background(DiyaSurface),
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Website & Code Studio", color = DiyaTextPrimary, fontWeight = FontWeight.SemiBold) },
+                                    leadingIcon = { Icon(Icons.Rounded.Code, contentDescription = null, tint = DiyaGoldDeep) },
+                                    onClick = {
+                                        showStudioQuickMenu = false
+                                        viewModel.openWebStudio()
+                                    },
+                                    modifier = Modifier.testTag("more_menu_web_studio"),
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Video Downloader", color = DiyaGoldDeep, fontWeight = FontWeight.Bold) },
+                                    leadingIcon = { Icon(Icons.Rounded.DownloadForOffline, contentDescription = null, tint = DiyaGoldDeep) },
+                                    onClick = {
+                                        showStudioQuickMenu = false
+                                        viewModel.openVideoDownloader()
+                                    },
+                                    modifier = Modifier.testTag("more_menu_video_downloader"),
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Smart AI Browser", color = DiyaTextPrimary) },
+                                    leadingIcon = { Icon(Icons.Rounded.Language, contentDescription = null, tint = DiyaTextSecondary) },
+                                    onClick = {
+                                        showStudioQuickMenu = false
+                                        viewModel.openBrowser("https://www.google.com")
+                                    },
+                                    modifier = Modifier.testTag("more_menu_browser"),
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Marketing Lab", color = DiyaTextPrimary) },
+                                    leadingIcon = { Icon(Icons.Rounded.Campaign, contentDescription = null, tint = DiyaTextSecondary) },
+                                    onClick = {
+                                        showStudioQuickMenu = false
+                                        viewModel.openMarketingHub()
+                                    },
+                                    modifier = Modifier.testTag("more_menu_marketing"),
+                                )
+                            }
+                        }
                         Surface(
                             shape = CircleShape,
                             color = DiyaSurface.copy(alpha = 0.94f),
@@ -1747,6 +1828,13 @@ fun HomeScreen(
                         modifier = Modifier.testTag("qa_web_studio"),
                     )
                     DiyaChip(
+                        label = "Downloader",
+                        selected = false,
+                        icon = Icons.Rounded.DownloadForOffline,
+                        onClick = { viewModel.openVideoDownloader() },
+                        modifier = Modifier.testTag("qa_video_downloader"),
+                    )
+                    DiyaChip(
                         label = "Browser",
                         selected = false,
                         icon = Icons.Rounded.Language,
@@ -1783,6 +1871,18 @@ fun HomeScreen(
                 }
 
                 Spacer(Modifier.height(10.dp))
+
+                // Automatic Video Link Detection Floating Banner
+                DetectedVideoLinkBanner(
+                    detectedLink = detectedVideoLink,
+                    onDownloadClick = { link ->
+                        viewModel.openVideoDownloader(link.url, autoAnalyze = true)
+                    },
+                    onDismissClick = { link ->
+                        viewModel.dismissDetectedVideoLink(link.url)
+                    },
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
 
                 // Attached image preview pill
                 AnimatedVisibility(visible = attachedImageUri != null) {
@@ -1821,7 +1921,10 @@ fun HomeScreen(
                 ) {
                     OutlinedTextField(
                         value = queryText,
-                        onValueChange = { queryText = it },
+                        onValueChange = {
+                            queryText = it
+                            viewModel.onQueryTextLinkCheck(it)
+                        },
                         placeholder = {
                             Text(
                                 text = "Speak or type to ${config.assistantName}…",
@@ -2137,6 +2240,14 @@ fun HomeScreen(
         MarketingHubScreen(
             viewModel = viewModel,
             onDismiss = { viewModel.closeMarketingHub() },
+        )
+    }
+
+    // Multi-Platform Video Downloader (YT, IG, FB, X, TikTok, Any Link)
+    if (showVideoDownloader) {
+        VideoDownloaderScreen(
+            viewModel = viewModel,
+            onDismiss = { viewModel.closeVideoDownloader() },
         )
     }
 }

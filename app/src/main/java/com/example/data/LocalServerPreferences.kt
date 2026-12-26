@@ -72,6 +72,7 @@ class LocalServerPreferences(context: Context) {
         val LOCAL_REMINDERS_JSON = stringPreferencesKey("local_reminders_json")
         val LOCAL_MESSAGES_JSON = stringPreferencesKey("local_messages_json")
         val LOCAL_WEB_PROJECTS_JSON = stringPreferencesKey("local_web_projects_json")
+        val LOCAL_DOWNLOADED_MEDIA_JSON = stringPreferencesKey("local_downloaded_media_json")
     }
 
     val configFlow: Flow<LocalAppConfig> = appContext.diyaDataStore.data.map { p ->
@@ -161,6 +162,10 @@ class LocalServerPreferences(context: Context) {
 
     val localWebProjectsFlow: Flow<List<WebProject>> = appContext.diyaDataStore.data.map { p ->
         decodeWebProjects(p[Keys.LOCAL_WEB_PROJECTS_JSON])
+    }
+
+    val downloadedMediaFlow: Flow<List<DownloadedMediaItem>> = appContext.diyaDataStore.data.map { p ->
+        decodeDownloadedMedia(p[Keys.LOCAL_DOWNLOADED_MEDIA_JSON])
     }
 
     suspend fun setOnboardingCompleted(done: Boolean) {
@@ -753,6 +758,63 @@ class LocalServerPreferences(context: Context) {
             }
         }.getOrDefault(emptyList())
     }
+
+    suspend fun saveDownloadedMedia(item: DownloadedMediaItem) {
+        appContext.diyaDataStore.edit { p ->
+            val current = decodeDownloadedMedia(p[Keys.LOCAL_DOWNLOADED_MEDIA_JSON]).toMutableList()
+            current.removeAll { it.id == item.id || it.contentUriString == item.contentUriString }
+            current.add(0, item)
+            p[Keys.LOCAL_DOWNLOADED_MEDIA_JSON] = encodeDownloadedMedia(current.take(60))
+        }
+    }
+
+    suspend fun deleteDownloadedMediaRecord(id: String) {
+        appContext.diyaDataStore.edit { p ->
+            val updated = decodeDownloadedMedia(p[Keys.LOCAL_DOWNLOADED_MEDIA_JSON]).filterNot { it.id == id }
+            p[Keys.LOCAL_DOWNLOADED_MEDIA_JSON] = encodeDownloadedMedia(updated)
+        }
+    }
+
+    private fun decodeDownloadedMedia(raw: String?): List<DownloadedMediaItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val uri = o.optString("contentUriString")
+                if (uri.isBlank()) return@mapNotNull null
+                DownloadedMediaItem(
+                    id = o.optString("id"),
+                    title = o.optString("title", "Diya Video"),
+                    platform = o.optString("platform", MediaPlatform.WEB_VIDEO.name),
+                    qualityLabel = o.optString("qualityLabel", "HD"),
+                    fileSizeBytes = o.optLong("fileSizeBytes", 0L),
+                    mimeType = o.optString("mimeType", "video/mp4"),
+                    contentUriString = uri,
+                    sourceUrl = o.optString("sourceUrl", ""),
+                    downloadedAtMillis = o.optLong("downloadedAtMillis", System.currentTimeMillis()),
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeDownloadedMedia(list: List<DownloadedMediaItem>): String = JSONArray().apply {
+        list.forEach { item ->
+            put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("title", item.title)
+                    put("platform", item.platform)
+                    put("qualityLabel", item.qualityLabel)
+                    put("fileSizeBytes", item.fileSizeBytes)
+                    put("mimeType", item.mimeType)
+                    put("contentUriString", item.contentUriString)
+                    put("sourceUrl", item.sourceUrl)
+                    put("downloadedAtMillis", item.downloadedAtMillis)
+                },
+            )
+        }
+    }.toString()
 
     private fun encodeWebProjects(list: List<WebProject>): String = JSONArray().apply {
         list.forEach { proj ->

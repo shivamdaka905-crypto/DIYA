@@ -141,6 +141,7 @@ class MainActivity : ComponentActivity() {
     private var wakeupLaunchToken by mutableLongStateOf(0L)
     private var assistLaunchToken by mutableLongStateOf(0L)
     private var autoWebRequest by mutableStateOf<Triple<String, String, Long>?>(null)
+    private var sharedVideoRequest by mutableStateOf<Pair<String, Long>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -183,6 +184,8 @@ class MainActivity : ComponentActivity() {
                         assistLaunchToken = assistLaunchToken,
                         autoWebRequest = autoWebRequest,
                         onConsumedAutoWeb = { autoWebRequest = null },
+                        sharedVideoRequest = sharedVideoRequest,
+                        onConsumedSharedVideo = { sharedVideoRequest = null },
                     )
                 }
             }
@@ -223,6 +226,14 @@ class MainActivity : ComponentActivity() {
             autoWebRequest = Triple(webPrompt, stack, System.currentTimeMillis())
             launchIntent.removeExtra(DiyaAssistantHelper.EXTRA_AUTO_WEB_PROMPT)
         }
+        if (launchIntent.action == Intent.ACTION_SEND && launchIntent.type == "text/plain") {
+            val sharedText = launchIntent.getStringExtra(Intent.EXTRA_TEXT)
+            val extractedUrl = com.example.media.DiyaVideoDownloader.extractBestVideoUrl(sharedText)
+            if (!extractedUrl.isNullOrBlank()) {
+                sharedVideoRequest = extractedUrl to System.currentTimeMillis()
+                launchIntent.removeExtra(Intent.EXTRA_TEXT)
+            }
+        }
     }
 }
 
@@ -232,6 +243,8 @@ private fun DiyaRoot(
     assistLaunchToken: Long,
     autoWebRequest: Triple<String, String, Long>?,
     onConsumedAutoWeb: () -> Unit,
+    sharedVideoRequest: Pair<String, Long>?,
+    onConsumedSharedVideo: () -> Unit,
 ) {
     val context = LocalContext.current
     val viewModel: DiyaViewModel = viewModel(
@@ -287,6 +300,14 @@ private fun DiyaRoot(
                 stack = WebStack.safeFrom(stackRaw),
                 isEdit = false,
             )
+        }
+    }
+
+    LaunchedEffect(sharedVideoRequest) {
+        sharedVideoRequest?.let { (url, _) ->
+            onConsumedSharedVideo()
+            viewModel.navigateToTab(ROUTE_HOME)
+            viewModel.openVideoDownloader(prefillUrl = url, autoAnalyze = true)
         }
     }
 
@@ -383,7 +404,10 @@ private fun DiyaMainShell(viewModel: DiyaViewModel) {
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> viewModel.onResumeCheckPendingInstall()
+                Lifecycle.Event.ON_RESUME -> {
+                    viewModel.onResumeCheckPendingInstall()
+                    viewModel.inspectClipboardForVideoLink()
+                }
                 Lifecycle.Event.ON_STOP -> viewModel.stopLiveSession()
                 else -> Unit
             }

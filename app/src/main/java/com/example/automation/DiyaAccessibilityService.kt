@@ -648,35 +648,48 @@ class DiyaAccessibilityService : AccessibilityService() {
                         break
                     }
 
-                    // 1) Direct Send! If WhatsApp opened chat or attachment preview via direct JID/phone, tap Send immediately!
-                    if (tapSendButton(root)) {
-                        if (!sentOnce) {
-                            sentOnce = true
-                            delay(320L)
-                            getAllAppWindowRoots("com.whatsapp").forEach { r2 ->
-                                val p2 = r2.packageName?.toString().orEmpty()
-                                if (p2.startsWith("com.whatsapp")) {
-                                    tapWhatsAppShareConfirmDialog(r2)
-                                    tapSendButton(r2)
+                    // 1) Direct Send! ONLY tap Send if we jumped via direct JID OR explicitly tapped the matching contact row.
+                    // Never blindly tap Send inside a random chat or picker screen!
+                    val isVoiceNote = pendingIsVoiceNote
+                    val safeToSend = hasDirectJid || tappedContact
+                    val onPicker = isWhatsAppPickerScreen(root)
+                    if (safeToSend && !onPicker) {
+                        if (isVoiceNote) {
+                            // Give WhatsApp a moment to finish attaching/rendering the audio waveform preview.
+                            delay(380L)
+                        }
+                        if (tapSendButton(root)) {
+                            if (!sentOnce) {
+                                sentOnce = true
+                                delay(if (isVoiceNote) 450L else 320L)
+                                getAllAppWindowRoots("com.whatsapp").forEach { r2 ->
+                                    val p2 = r2.packageName?.toString().orEmpty()
+                                    if (p2.startsWith("com.whatsapp")) {
+                                        tapWhatsAppShareConfirmDialog(r2)
+                                        tapSendButton(r2)
+                                    }
                                 }
                             }
+                            pendingWhatsAppContact = null
+                            DiyaGlowOverlayManager.updateStatus(
+                                DiyaGlowMode.WORKING,
+                                if (isVoiceNote) "Voice note sent!" else "Message sent!",
+                            )
+                            delay(700L)
+                            DiyaGlowOverlayManager.setPinnedTask(false)
+                            if (!hasActiveWatcher()) DiyaGlowOverlayManager.hide(force = true)
+                            return@launch
                         }
-                        pendingWhatsAppContact = null
-                        DiyaGlowOverlayManager.updateStatus(DiyaGlowMode.WORKING, "Message sent!")
-                        delay(700L)
-                        DiyaGlowOverlayManager.setPinnedTask(false)
-                        if (!hasActiveWatcher()) DiyaGlowOverlayManager.hide(force = true)
-                        return@launch
                     }
 
                     // 2) If WhatsApp landed on "Send to..." contact picker, tap visible matching contact row first!
-                    val onPicker = isWhatsAppPickerScreen(root)
                     if (!tappedContact && (onPicker || (!hasDirectJid && pollCount >= 2))) {
                         val candidateNames = buildList {
                             if (displayTarget.isNotBlank()) add(displayTarget)
                             if (rawQuery.isNotBlank() && !rawQuery.equals(displayTarget, true)) add(rawQuery)
                             val firstWord = displayTarget.substringBefore(" ").trim()
-                            if (firstWord.length >= 3) add(firstWord)
+                            // Only fall back to first word when it is specific enough (>= 4 chars) to avoid collisions
+                            if (firstWord.length >= 4 && !firstWord.equals(displayTarget, true)) add(firstWord)
                         }
                         var directlyPicked = false
                         for (name in candidateNames) {
@@ -687,7 +700,7 @@ class DiyaAccessibilityService : AccessibilityService() {
                         }
                         if (directlyPicked) {
                             tappedContact = true
-                            delay(260L)
+                            delay(340L)
                             break
                         }
                     }
@@ -776,11 +789,23 @@ class DiyaAccessibilityService : AccessibilityService() {
     private fun tapVisibleContactNode(root: AccessibilityNodeInfo?, query: String): Boolean {
         if (root == null || query.isBlank()) return false
         val clean = query.trim()
-        val exact = root.findAccessibilityNodeInfosByText(clean)
-        for (node in exact) {
-            val txt = node.text?.toString().orEmpty()
-            // Skip search input or header text
-            if (!node.isEditable && !txt.equals("Send to", true) && clickSelfOrParentOrBounds(node)) {
+        val matches = root.findAccessibilityNodeInfosByText(clean)
+        val blockedHeaders = setOf("send to", "forward to", "frequently contacted", "recent chats", "other contacts", "search")
+        val wordBoundary = Regex("""(?:^|\s)${Regex.escape(clean)}(?:\s|$)""", RegexOption.IGNORE_CASE)
+
+        // Pass 1: Strict exact contact display-name match only (prevents "Ram" -> "Ramesh" or preview text clicks)
+        for (node in matches) {
+            val txt = node.text?.toString()?.trim().orEmpty()
+            if (node.isEditable || !node.isVisibleToUser || txt.lowercase() in blockedHeaders) continue
+            if (txt.equals(clean, ignoreCase = true) && clickSelfOrParentOrBounds(node)) {
+                return true
+            }
+        }
+        // Pass 2: Full word-boundary match on short contact-title-like nodes (never long message previews)
+        for (node in matches) {
+            val txt = node.text?.toString()?.trim().orEmpty()
+            if (node.isEditable || !node.isVisibleToUser || txt.lowercase() in blockedHeaders) continue
+            if (txt.length <= clean.length + 18 && wordBoundary.containsMatchIn(txt) && clickSelfOrParentOrBounds(node)) {
                 return true
             }
         }

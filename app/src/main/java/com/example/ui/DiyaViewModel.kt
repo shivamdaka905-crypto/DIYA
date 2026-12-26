@@ -29,8 +29,10 @@ import com.example.data.AiRouteMode
 import com.example.data.BundledModelAsset
 import com.example.data.ChatMessage
 import com.example.data.CustomServerFormat
+import com.example.data.DetectedVideoLink
 import com.example.data.DiyaActionPlan
 import com.example.data.DiyaRepository
+import com.example.data.DownloadedMediaItem
 import com.example.data.LocalAppConfig
 import com.example.data.LocalServerPreferences
 import com.example.data.MarketingCampaignResult
@@ -44,12 +46,16 @@ import com.example.data.ReminderRepeat
 import com.example.data.ServerTestResult
 import com.example.data.TtsEngineMode
 import com.example.data.UserProfile
+import com.example.data.VideoAnalysisResult
+import com.example.data.VideoDownloadProgress
+import com.example.data.VideoQualityOption
 import com.example.data.VoiceAssetInfo
 import com.example.data.VoiceMacro
 import com.example.data.WebBuildProgress
 import com.example.data.WebProject
 import com.example.data.WebStack
 import com.example.engines.NativeEngineHub
+import com.example.media.DiyaVideoDownloader
 import com.example.voice.DiyaForegroundService
 import com.example.voice.DiyaWakeSleepHelper
 import com.example.voice.ReminderReceiver
@@ -210,6 +216,38 @@ class DiyaViewModel(
 
     private val _showMarketingHub = MutableStateFlow(false)
     val showMarketingHub: StateFlow<Boolean> = _showMarketingHub.asStateFlow()
+
+    // Multi-Platform Video Downloader & Auto Link Detection State
+    val downloadedMedia: StateFlow<List<DownloadedMediaItem>> = localPrefs.downloadedMediaFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    private val _showVideoDownloader = MutableStateFlow(false)
+    val showVideoDownloader: StateFlow<Boolean> = _showVideoDownloader.asStateFlow()
+
+    private val _downloaderUrlInput = MutableStateFlow("")
+    val downloaderUrlInput: StateFlow<String> = _downloaderUrlInput.asStateFlow()
+
+    private val _isAnalyzingVideo = MutableStateFlow(false)
+    val isAnalyzingVideo: StateFlow<Boolean> = _isAnalyzingVideo.asStateFlow()
+
+    private val _videoAnalysisResult = MutableStateFlow<VideoAnalysisResult?>(null)
+    val videoAnalysisResult: StateFlow<VideoAnalysisResult?> = _videoAnalysisResult.asStateFlow()
+
+    private val _videoAnalysisError = MutableStateFlow<String?>(null)
+    val videoAnalysisError: StateFlow<String?> = _videoAnalysisError.asStateFlow()
+
+    private val _selectedVideoQuality = MutableStateFlow<VideoQualityOption?>(null)
+    val selectedVideoQuality: StateFlow<VideoQualityOption?> = _selectedVideoQuality.asStateFlow()
+
+    private val _videoDownloadProgress = MutableStateFlow(VideoDownloadProgress())
+    val videoDownloadProgress: StateFlow<VideoDownloadProgress> = _videoDownloadProgress.asStateFlow()
+
+    private val _detectedVideoLink = MutableStateFlow<DetectedVideoLink?>(null)
+    val detectedVideoLink: StateFlow<DetectedVideoLink?> = _detectedVideoLink.asStateFlow()
+
+    private val dismissedDetectedUrls = mutableSetOf<String>()
+    private var videoAnalyzeJob: Job? = null
+    private var videoDownloadJob: Job? = null
 
     // Smart Browser AI State
     private val _browserSummary = MutableStateFlow<String?>(null)
@@ -410,6 +448,10 @@ class DiyaViewModel(
         engineHub.setNeuralVoiceSynthesizer { text, voiceId, lang ->
             val key = config.value.geminiApiKey.trim()
             aiEngine.synthesizeGeminiNeuralVoice(key, text, voiceId, lang)
+        }
+        engineHub.setVoiceNoteNeuralSynthesizer { text, voiceId, lang ->
+            val key = config.value.geminiApiKey.trim()
+            aiEngine.synthesizeGeminiNeuralVoice(key, text, voiceId, lang, forVoiceNote = true)
         }
         engineHub.setNeuralVoiceStreamer { text, voiceId, lang, onChunk ->
             val key = config.value.geminiApiKey.trim()
@@ -685,6 +727,27 @@ class DiyaViewModel(
 
     private suspend fun executeLiveToolCall(name: String, args: org.json.JSONObject): String {
         val cfg = config.value
+        if (name == "web_search") {
+            val query = args.optString("query").trim()
+            if (query.isBlank()) return "Empty search query."
+            _lastActionNote.value = "Searching web: $query"
+            val webPlan = runCatching {
+                aiEngine.askWithGoogleSearch(
+                    query = query,
+                    config = cfg,
+                    memories = memories.value,
+                    recentMessages = messages.value.takeLast(8),
+                )
+            }.getOrNull()
+            if (webPlan != null && webPlan.reply.isNotBlank()) {
+                val srcNames = webPlan.webSources.take(3).mapNotNull { it.title.takeIf { t -> t.isNotBlank() } }
+                val srcNote = if (srcNames.isNotEmpty()) " (Sources: ${srcNames.joinToString(", ")})" else ""
+                _lastActionNote.value = "Web Search complete"
+                com.example.data.DiyaSessionMemory.recordAction("Searched '$query': ${webPlan.reply.take(240)}")
+                return "${webPlan.reply}$srcNote"
+            }
+            return "Could not fetch live search results right now — answer briefly from your knowledge without opening a browser."
+        }
         val plan = when (name) {
             "whatsapp_send_voice_note" -> DiyaActionPlan(
                 reply = "",
@@ -1187,6 +1250,139 @@ class DiyaViewModel(
 
     fun closeMarketingHub() {
         _showMarketingHub.value = false
+    }
+
+    fun openVideoDownloader(prefillUrl: String? = null, autoAnalyze: Boolean = true) {
+        _showVideoDownloader.value = true
+        val cleaned = prefillUrl?.let { DiyaVideoDownloader.extractBestVideoUrl(it) ?: it.trim() }
+        if (!cleaned.isNullOrBlank()) {
+            _downloaderUrlInput.value = cleaned
+            _detectedVideoLink.value = null
+            if (autoAnalyze) {
+                analyzeVideoLink(cleaned)
+            }
+        }
+    }
+
+    fun closeVideoDownloader() {
+        _showVideoDownloader.value = false
+    }
+
+    fun updateDownloaderUrlInput(raw: String) {
+        _downloaderUrlInput.value = raw
+        if (raw.isBlank()) {
+            _videoAnalysisError.value = null
+        }
+    }
+
+    fun selectVideoQuality(option: VideoQualityOption) {
+        _selectedVideoQuality.value = option
+    }
+
+    fun inspectClipboardForVideoLink() {
+        runCatching {
+            val cm = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+            if (!cm.hasPrimaryClip()) return
+            val raw = cm.primaryClip?.getItemAt(0)?.coerceToText(appContext)?.toString().orEmpty()
+            val candidate = DiyaVideoDownloader.extractBestVideoUrl(raw) ?: return
+            if (DiyaVideoDownloader.isAutoDetectableMediaUrl(candidate) && candidate !in dismissedDetectedUrls) {
+                val platform = DiyaVideoDownloader.classifyPlatform(candidate)
+                _detectedVideoLink.value = DetectedVideoLink(
+                    url = candidate,
+                    platform = platform,
+                    sourceLabel = "Clipboard",
+                )
+            }
+        }
+    }
+
+    fun onQueryTextLinkCheck(rawText: String) {
+        val candidate = DiyaVideoDownloader.extractBestVideoUrl(rawText) ?: return
+        if (DiyaVideoDownloader.isAutoDetectableMediaUrl(candidate) && candidate !in dismissedDetectedUrls) {
+            _detectedVideoLink.value = DetectedVideoLink(
+                url = candidate,
+                platform = DiyaVideoDownloader.classifyPlatform(candidate),
+                sourceLabel = "Pasted Link",
+            )
+        }
+    }
+
+    fun dismissDetectedVideoLink(url: String) {
+        dismissedDetectedUrls.add(url)
+        if (_detectedVideoLink.value?.url == url) {
+            _detectedVideoLink.value = null
+        }
+    }
+
+    fun analyzeVideoLink(rawUrl: String) {
+        val cleaned = rawUrl.trim()
+        if (cleaned.isBlank()) return
+        val extracted = DiyaVideoDownloader.extractBestVideoUrl(cleaned) ?: cleaned
+        _downloaderUrlInput.value = extracted
+        _videoAnalysisError.value = null
+        _videoAnalysisResult.value = null
+        _selectedVideoQuality.value = null
+        _isAnalyzingVideo.value = true
+
+        videoAnalyzeJob?.cancel()
+        videoAnalyzeJob = viewModelScope.launch {
+            try {
+                val result = DiyaVideoDownloader.analyzeUrl(extracted)
+                _videoAnalysisResult.value = result
+                _selectedVideoQuality.value = result.options.firstOrNull { it.isHighestRecommended }
+                    ?: result.options.firstOrNull()
+                _statusBanner.value = "${result.platform.displayName}: ${result.options.size} quality option(s) ready"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _videoAnalysisError.value = e.localizedMessage ?: "Failed to fetch video streams."
+            } finally {
+                _isAnalyzingVideo.value = false
+            }
+        }
+    }
+
+    fun startVideoDownload(analysis: VideoAnalysisResult, option: VideoQualityOption) {
+        if (_videoDownloadProgress.value.active) return
+        _videoAnalysisError.value = null
+        videoDownloadJob?.cancel()
+        videoDownloadJob = viewModelScope.launch {
+            try {
+                val saved = DiyaVideoDownloader.downloadVideo(
+                    context = appContext,
+                    analysis = analysis,
+                    option = option,
+                    onProgress = { progress ->
+                        _videoDownloadProgress.value = progress
+                    },
+                )
+                localPrefs.saveDownloadedMedia(saved)
+                dismissedDetectedUrls.add(analysis.normalizedUrl)
+                _videoDownloadProgress.value = VideoDownloadProgress()
+                val note = "Saved ${saved.title} (${option.shortTag}) to Gallery!"
+                _lastActionNote.value = note
+                _statusBanner.value = note
+                engineHub.playSfx(R.raw.sfx_turn_ping)
+            } catch (_: CancellationException) {
+                _videoDownloadProgress.value = VideoDownloadProgress()
+                _statusBanner.value = "Video download cancelled"
+            } catch (e: Exception) {
+                _videoDownloadProgress.value = VideoDownloadProgress()
+                _videoAnalysisError.value = e.localizedMessage ?: "Video download failed."
+            }
+        }
+    }
+
+    fun cancelActiveVideoDownload() {
+        videoDownloadJob?.cancel()
+        videoDownloadJob = null
+        _videoDownloadProgress.value = VideoDownloadProgress()
+    }
+
+    fun deleteDownloadedMediaRecord(id: String) {
+        viewModelScope.launch {
+            localPrefs.deleteDownloadedMediaRecord(id)
+        }
     }
 
     fun generateMarketingCampaign(business: String, type: String, language: String) {
@@ -2012,7 +2208,8 @@ class DiyaViewModel(
                     },
                 )
 
-                val coercedPlan = coerceCallActionPlanIfNeeded(promptText, rawPlan, cfg)
+                val callCoerced = coerceCallActionPlanIfNeeded(promptText, rawPlan, cfg)
+                val coercedPlan = coerceWhatsAppVoiceNotePlanIfNeeded(promptText, callCoerced, cfg)
                 val plan = if (DiyaAiEngine.shouldForceAutonomousTask(promptText, coercedPlan)) {
                     coercedPlan.copy(
                         reply = "Checking your screen and doing it now!",
@@ -2219,6 +2416,36 @@ class DiyaViewModel(
         )
     }
 
+    private fun coerceWhatsAppVoiceNotePlanIfNeeded(
+        userSpeech: String,
+        plan: DiyaActionPlan,
+        cfg: LocalAppConfig,
+    ): DiyaActionPlan {
+        if (plan.actionType in setOf("DIAL_NUMBER", "WHATSAPP_CALL", "WEB_SEARCH", "OPEN_URL")) return plan
+        if (!DiyaActionExecutor.isVoiceNoteIntent(userSpeech)) return plan
+
+        val convertibleActions = setOf("WHATSAPP_SEND_MESSAGE", "WHATSAPP_SEND_VOICE_NOTE", "SEND_SMS", "NONE")
+        if (plan.actionType !in convertibleActions) return plan
+
+        val (parsedFromSpeechContact, parsedFromSpeechMsg) = actionExecutor.cleanWhatsAppMessageParts(userSpeech, "")
+        val (aiContact, aiMsg) = actionExecutor.cleanWhatsAppMessageParts(plan.actionTarget, plan.actionValue)
+        val bestContact = aiContact.ifBlank { parsedFromSpeechContact }.trim()
+        val bestSpoken = aiMsg.ifBlank { parsedFromSpeechMsg }.trim()
+        if (bestContact.isBlank() && bestSpoken.isBlank()) return plan
+
+        val shortReply = if (cfg.preferredLanguage.equals("English", ignoreCase = true)) {
+            if (bestContact.isNotBlank()) "Sending voice note to $bestContact!" else "Sending voice note!"
+        } else {
+            if (bestContact.isNotBlank()) "$bestContact ko voice note bhej rahi hoon!" else "Voice note bhej rahi hoon!"
+        }
+        return plan.copy(
+            reply = if (plan.actionType == "WHATSAPP_SEND_VOICE_NOTE" && plan.reply.isNotBlank()) plan.reply else shortReply,
+            actionType = "WHATSAPP_SEND_VOICE_NOTE",
+            actionTarget = bestContact,
+            actionValue = bestSpoken,
+        )
+    }
+
     private fun tryInstantLocalFastPath(rawText: String, cfg: LocalAppConfig): DiyaActionPlan? {
         val norm = rawText.trim().lowercase().replace(Regex("[^a-z0-9\\u0900-\\u097F\\s]"), "").replace(Regex("\\s+"), " ")
         val isEn = cfg.preferredLanguage.equals("English", ignoreCase = true)
@@ -2326,6 +2553,25 @@ class DiyaViewModel(
             }
             norm in setOf("open web studio", "web studio kholo", "website studio kholo", "coding studio kholo") -> {
                 DiyaActionPlan(reply = "Opening Website Studio!", actionType = "OPEN_WEB_STUDIO", engineUsed = "Diya Instant")
+            }
+            norm in setOf(
+                "open downloader", "video downloader", "open video downloader",
+                "downloader kholo", "video download", "download video",
+            ) -> {
+                DiyaActionPlan(reply = "Opening Video Downloader!", actionType = "OPEN_VIDEO_DOWNLOADER", engineUsed = "Diya Instant")
+            }
+            DiyaVideoDownloader.extractBestVideoUrl(rawText)?.let { url ->
+                val isMedia = DiyaVideoDownloader.isAutoDetectableMediaUrl(url)
+                val mentionsDownload = norm.contains("download") || norm.contains("डाउनलोड") || norm.trim() == url.lowercase()
+                isMedia && mentionsDownload
+            } == true -> {
+                val url = DiyaVideoDownloader.extractBestVideoUrl(rawText)!!
+                DiyaActionPlan(
+                    reply = "Opening Video Downloader for ${DiyaVideoDownloader.classifyPlatform(url).displayName} link!",
+                    actionType = "OPEN_VIDEO_DOWNLOADER",
+                    actionTarget = url,
+                    engineUsed = "Diya Instant",
+                )
             }
             norm in setOf("open marketing", "marketing kholo", "marketing studio kholo", "marketing lab kholo") -> {
                 DiyaActionPlan(reply = "Opening Marketing Studio!", actionType = "OPEN_MARKETING_STUDIO", engineUsed = "Diya Instant")
@@ -2684,6 +2930,10 @@ class DiyaViewModel(
             "OPEN_WEB_STUDIO" -> {
                 openWebStudio()
                 "Opened Website & Code Studio"
+            }
+            "OPEN_VIDEO_DOWNLOADER" -> {
+                openVideoDownloader(plan.actionTarget.takeIf { it.isNotBlank() }, autoAnalyze = true)
+                "Opened Video Downloader"
             }
             "OPEN_MARKETING_STUDIO" -> {
                 openMarketingHub()
@@ -3362,7 +3612,8 @@ Is sab ko analyze karke ${cfg.userDisplayName} ko ek warm, energetic aur useful 
                     return@launch
                 }
 
-                val plan = coerceCallActionPlanIfNeeded(transcript, rawPlan, cfg)
+                val callCoerced = coerceCallActionPlanIfNeeded(transcript, rawPlan, cfg)
+                val plan = coerceWhatsAppVoiceNotePlanIfNeeded(transcript, callCoerced, cfg)
 
                 // Pending notification voice reply (NEVER hijack voice commands like "call laga"!)
                 val pendingNotif = _pendingReplyNotification.value

@@ -61,6 +61,8 @@ class NativeEngineHub(context: Context) {
     @Volatile
     private var neuralVoiceSynthesizer: (suspend (text: String, voiceId: String, preferredLanguage: String) -> ByteArray?)? = null
     @Volatile
+    private var voiceNoteNeuralSynthesizer: (suspend (text: String, voiceId: String, preferredLanguage: String) -> ByteArray?)? = null
+    @Volatile
     private var neuralVoiceStreamer: (suspend (text: String, voiceId: String, preferredLanguage: String, onChunk: (ByteArray, Int) -> Unit) -> Boolean)? = null
     @Volatile
     private var neuralStreamCanceller: (() -> Unit)? = null
@@ -111,6 +113,12 @@ class NativeEngineHub(context: Context) {
         provider: (suspend (text: String, voiceId: String, preferredLanguage: String) -> ByteArray?)?,
     ) {
         neuralVoiceSynthesizer = provider
+    }
+
+    fun setVoiceNoteNeuralSynthesizer(
+        provider: (suspend (text: String, voiceId: String, preferredLanguage: String) -> ByteArray?)?,
+    ) {
+        voiceNoteNeuralSynthesizer = provider
     }
 
     fun setNeuralVoiceStreamer(
@@ -1477,13 +1485,13 @@ class NativeEngineHub(context: Context) {
         val dir = File(appContext.cacheDir, "voice_notes").apply { mkdirs() }
         val outFile = File(dir, "diya_voicenote_${System.currentTimeMillis()}.wav")
 
-        // Prefer realistic Neural Voice (Gemini -> Unlimited Female Neural) for WhatsApp Voice Notes!
-        val synth = neuralVoiceSynthesizer
+        // Prefer dedicated extended-timeout Neural Voice synthesizer so long voice notes NEVER cut off!
+        val synth = voiceNoteNeuralSynthesizer ?: neuralVoiceSynthesizer
         if (synth != null) {
             val audioBytes = withContext(Dispatchers.IO) {
                 runCatching { synth(cleanText, voiceId, preferredLanguage) }.getOrNull()
             }
-            if (audioBytes != null && audioBytes.size > 200) {
+            if (audioBytes != null && audioBytes.size > 800) {
                 val isWav = audioBytes.size >= 4 &&
                     audioBytes[0] == 'R'.code.toByte() &&
                     audioBytes[1] == 'I'.code.toByte() &&
@@ -1491,13 +1499,13 @@ class NativeEngineHub(context: Context) {
                     audioBytes[3] == 'F'.code.toByte()
                 val noteFile = File(dir, "diya_voicenote_${System.currentTimeMillis()}.${if (isWav) "wav" else "mp3"}")
                 withContext(Dispatchers.IO) { noteFile.writeBytes(audioBytes) }
-                if (noteFile.exists() && noteFile.length() > 200L) return noteFile
+                if (noteFile.exists() && noteFile.length() > 800L) return noteFile
             }
         }
 
-        // Fallback to System TTS synthesis (wait up to 2.5s if still initializing)
+        // Fallback to System TTS synthesis (wait up to 3.5s if still initializing)
         if (!ttsReady) {
-            repeat(10) {
+            repeat(14) {
                 if (ttsReady) return@repeat
                 delay(250L)
             }
@@ -1524,9 +1532,9 @@ class NativeEngineHub(context: Context) {
             return null
         }
 
-        val ok = withTimeoutOrNull(12_000L) { deferred.await() } == true
+        val ok = withTimeoutOrNull(25_000L) { deferred.await() } == true
         pendingSynthUtterances.remove(utteranceId)
-        return if (ok && outFile.exists() && outFile.length() > 100L) outFile else null
+        return if (ok && outFile.exists() && outFile.length() > 400L) outFile else null
     }
 
     fun stopSpeaking() {

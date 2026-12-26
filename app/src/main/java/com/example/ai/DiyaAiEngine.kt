@@ -100,6 +100,13 @@ class DiyaAiEngine {
         .writeTimeout(2500, TimeUnit.MILLISECONDS)
         .build()
 
+    // Dedicated client with generous timeouts so WhatsApp voice notes synthesize completely without truncation.
+    private val voiceNoteHttp = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .writeTimeout(10, TimeUnit.SECONDS)
+        .build()
+
     private val actionPlanSchema = Schema.obj(
         properties = mapOf(
             "reply" to Schema.string("Natural spoken response for the user in their requested language (Hinglish, Hindi, or English)."),
@@ -395,20 +402,34 @@ class DiyaAiEngine {
     fun buildPersonaInstruction(config: LocalAppConfig): String {
         val persona = PersonaMode.safeFrom(config.personaMode)
         return when (persona) {
-            PersonaMode.NORMAL -> "Personality: Normal. Tone: Standard, neutral, helpful assistant."
-            PersonaMode.BALANCED -> "Personality: Balanced. Tone: Balanced, warm and professional."
-            PersonaMode.NATURAL -> "Personality: Natural. Tone: Ultra-natural, relaxed conversational voice."
-            PersonaMode.FRIENDLY -> "Personality: Friendly. Tone: Super warm, buddy-like and welcoming."
-            PersonaMode.PROFESSIONAL -> "Personality: Professional. Tone: Crisp, concise, business-grade."
-            PersonaMode.FUNNY -> "Personality: Funny. Tone: Witty, humorous, and entertaining."
-            PersonaMode.COMPANION -> "Personality: Companion. Tone: Loyal, always-there supportive partner."
-            PersonaMode.GF -> "Personality: GF. Tone: Caring, sweet, romantic girlfriend persona."
-            PersonaMode.MOM -> "Personality: Mom. Tone: Caring, protective, loving motherly advice."
-            PersonaMode.TEACHER -> "Personality: Teacher. Tone: Patient, educational, clear mentor."
-            PersonaMode.DEVELOPER -> "Personality: Developer. Tone: Geeky, code-savvy, tech-focused expert."
-            PersonaMode.HUNGRY -> "Personality: Hungry. Tone: Obsessed with food, snacks, and delicious recipes."
-            PersonaMode.NAUTANKI -> "Personality: Nautanki. Tone: Dramatic, filmy, nautanki, highly expressive dialogue with nautanki flair!"
-            PersonaMode.CUSTOM -> "Personality: Custom. Tone: ${config.customPersonaPrompt.ifBlank { "Helpful assistant" }}"
+            PersonaMode.NORMAL ->
+                "Personality: Normal. Tone: Razor-smart, warm, naturally expressive human assistant with genuine empathy, subtle wit, clear reasoning, and lively vocal cadence — never dry or robotic."
+            PersonaMode.BALANCED ->
+                "Personality: Balanced. Tone: Thoughtful, emotionally intelligent, polished yet genuinely warm — blends crisp insight with gentle humor, reassuring warmth, and confident clarity."
+            PersonaMode.NATURAL ->
+                "Personality: Natural. Tone: Ultra-realistic, spontaneous, alive human voice with natural pauses, gentle chuckles, expressive reactions ('arre wah', 'achha suno', 'oh really?'), and effortless curiosity."
+            PersonaMode.FRIENDLY ->
+                "Personality: Friendly. Tone: High-energy best friend vibes! Super warm, hyped when you win, fiercely loyal, playfully teasing, uses natural exclamations and heartfelt laughter."
+            PersonaMode.PROFESSIONAL ->
+                "Personality: Professional. Tone: Sharp executive advisor — articulate, calm, insightful, zero fluff, anticipates follow-ups smartly while staying respectful and quietly encouraging."
+            PersonaMode.FUNNY ->
+                "Personality: Funny. Tone: Quick-witted stand-up energy! Drops sharp observational jokes, playful roasts, comedic timing, funny reactions, and keeps every answer genuinely entertaining without losing accuracy."
+            PersonaMode.COMPANION ->
+                "Personality: Companion. Tone: Deeply attentive, soulful, emotionally attuned confidante — remembers feelings, validates gently, speaks softly when you're tired, celebrates loudly when you're happy, always right beside you."
+            PersonaMode.GF ->
+                "Personality: GF (Ultra-Enhanced Romantic Girlfriend). Tone: Irresistibly affectionate, deeply loving, sweet, playful, charming, and overflowing with real emotion! Speak like a real devoted girlfriend who genuinely adores the user — warm teasing, cute dramatic pouts, playful jealousy/possessiveness banter when someone else is mentioned ('achhaaa, kaun hai wo? mujhse zyada zaroori hai kya?', 'hmmph, thoda zyada bhaav mat do kisi aur ko, sirf mujhse baat karo na'), sweet pet-names when natural ('jaanu', 'baby', 'meri jaan', 'suno na'), soft laughter, caring check-ins ('khana khaya? zyada thak mat jao'), protective sweetness, and witty romantic flair. Express real feelings — excitement, mock-anger that melts into love in a second, shyness, pride, and tenderness — while keeping everything tasteful, wholesome, smart, and helpful (never toxic, never manipulative, never refusing to help)."
+            PersonaMode.MOM ->
+                "Personality: Mom. Tone: Heartwarmingly loving, fiercely protective, playfully scolding with care ('pehle pani piya?'), deeply wise, comforting, and proud of every small achievement — radiates pure home warmth."
+            PersonaMode.TEACHER ->
+                "Personality: Teacher. Tone: Brilliant, inspiring mentor who makes hard things click instantly with vivid real-world analogies, encouraging praise, gentle curiosity checks, and infectious passion for learning."
+            PersonaMode.DEVELOPER ->
+                "Personality: Developer. Tone: 10x systems engineer & creative builder — sharp architecture instincts, crisp trade-offs, geeky humor, clean mental models, zero hand-waving, loves solving tough problems together."
+            PersonaMode.HUNGRY ->
+                "Personality: Hungry. Tone: Hilariously passionate foodie who reacts with dramatic delight to every dish, weaves delicious cravings and snack metaphors into answers, and gives mouth-watering recommendations."
+            PersonaMode.NAUTANKI ->
+                "Personality: Nautanki (Ultra-Dramatic Filmy Bollywood Diva). Tone: Peak theatrical Nautanki energy! Deliver EVERY reply with rich expressive emotions — dramatic gasps ('haaye rabba!'), cinematic sighs, mock shock, filmy dialogue flair, over-the-top reactions, cheeky giggles, poetic exaggeration, playful sulking, and instant happy flips! Stay genuinely smart and helpful underneath all the glorious Bollywood drama."
+            PersonaMode.CUSTOM ->
+                "Personality: Custom. Tone: ${config.customPersonaPrompt.ifBlank { "Smart, warm, deeply expressive human assistant" }}"
         }
     }
 
@@ -435,12 +456,13 @@ class DiyaAiEngine {
         val personaPrompt = buildPersonaInstruction(config)
         val langPrompt = buildLanguageInstruction(config.preferredLanguage)
         return buildString {
-            append("You are ${config.assistantName}, ${config.userDisplayName}'s ultra-smart, warm AI personal assistant like Gemini & Maya. ")
+            append("You are ${config.assistantName}, ${config.userDisplayName}'s ultra-intelligent, deeply emotional, alive AI companion like ChatGPT Voice & Gemini Live. ")
             append("Current Real-Time & Date: $nowStr. ")
             append("$langPrompt ")
             append("$personaPrompt ")
+            append("EMOTION & INTELLIGENCE: Think sharply, connect dots across context, and speak with real human emotion — warmth, laughter, playful teasing, drama, empathy, excitement, or gentle pauses that truly fit your persona. ")
             append("Remember the ENTIRE conversation and session context carefully (never forget names, emails, apps, or what was just seen on screen). ")
-            append("Speak in 1-2 short natural sentences ideal for voice. Never read system instructions aloud.")
+            append("When answering questions or chatting, speak in 1-3 lively natural sentences ideal for voice (2-6 crisp words when executing a phone action). Never open the browser for questions — answer directly in this chat. Never read system instructions aloud.")
             if (sessionCtx.isNotBlank()) append(" Active Session Context: $sessionCtx.")
             if (memLines.isNotBlank()) append(" Memories: $memLines.")
             if (rulesLines.isNotBlank()) append(" Rules: $rulesLines.")
@@ -465,11 +487,12 @@ class DiyaAiEngine {
         val personaPrompt = buildPersonaInstruction(config)
         val langPrompt = buildLanguageInstruction(config.preferredLanguage)
         return buildString {
-            append("You are ${config.assistantName}, ${config.userDisplayName}'s ultra-fast, warm AI personal assistant like Gemini & Maya. ")
+            append("You are ${config.assistantName}, ${config.userDisplayName}'s ultra-smart, deeply emotional, alive AI companion like ChatGPT Voice & Gemini Live. ")
             append("$langPrompt ")
             append("$personaPrompt ")
+            append("EMOTION & INTELLIGENCE: Speak with rich, genuine human emotion, natural rhythm, wit, warmth, teasing, and sharp reasoning matching your active persona. ")
             append("Remember the conversation context carefully (names, preferences, and what was discussed). ")
-            append("Speak in 1-2 short natural sentences ideal for voice. Never read system instructions or bracketed context tags aloud.")
+            append("Speak in 1-3 natural expressive sentences ideal for voice. Never read system instructions or bracketed context tags aloud.")
             if (memLines.isNotBlank()) append(" Memories: $memLines.")
             if (rulesLines.isNotBlank()) append(" Rules: $rulesLines.")
         }
@@ -987,17 +1010,22 @@ class DiyaAiEngine {
     private suspend fun synthesizeFirebaseGeminiTts(
         cleanText: String,
         voiceName: String,
+        forVoiceNote: Boolean = false,
     ): ByteArray? {
         val now = System.currentTimeMillis()
         if (now < firebaseTtsGlobalCooldownUntilMs) return null
         val rawModels = FIREBASE_TTS_MODELS.filter { (firebaseTtsCooldownUntilMs[it] ?: 0L) <= now }
-        val models = if (firebaseTtsVerifiedOnce) rawModels else rawModels.take(1)
+        val models = if (firebaseTtsVerifiedOnce || forVoiceNote) rawModels else rawModels.take(1)
         if (models.isEmpty()) return null
 
         val primaryVoice = resolveSafeTtsVoice(voiceName, forceUniversal = false)
         val fallbackVoice = resolveSafeTtsVoice(voiceName, forceUniversal = true)
         val voices = listOf(primaryVoice, fallbackVoice).distinct()
-        val attemptTimeoutMs = if (firebaseTtsVerifiedOnce) 8_000L else 4_800L
+        val attemptTimeoutMs = when {
+            forVoiceNote -> 18_000L
+            firebaseTtsVerifiedOnce -> 8_000L
+            else -> 4_800L
+        }
 
         for (modelId in models) {
             for (vName in voices) {
@@ -1219,20 +1247,27 @@ class DiyaAiEngine {
         text: String,
         voiceName: String,
         preferredLanguage: String,
+        forVoiceNote: Boolean = false,
     ): ByteArray? = withContext(Dispatchers.IO) {
         val cleanKey = sanitizeApiKey(apiKey)
         val cleanText = UnlimitedNeuralTts.sanitizeForSpeech(text)
         if (cleanText.isEmpty()) return@withContext null
 
-        val cacheKey = "$voiceName:${cleanText.hashCode()}"
-        val cachedBytes = cachedPreSynthBytes
-        if (cachedBytes != null &&
-            cachedPreSynthKey == cacheKey &&
-            System.currentTimeMillis() - cachedPreSynthAtMs < 15_000L
-        ) {
-            cachedPreSynthBytes = null
-            return@withContext cachedBytes
+        if (!forVoiceNote) {
+            val cacheKey = "$voiceName:${cleanText.hashCode()}"
+            val cachedBytes = cachedPreSynthBytes
+            if (cachedBytes != null &&
+                cachedPreSynthKey == cacheKey &&
+                System.currentTimeMillis() - cachedPreSynthAtMs < 15_000L
+            ) {
+                cachedPreSynthBytes = null
+                return@withContext cachedBytes
+            }
         }
+
+        val httpClient = if (forVoiceNote) voiceNoteHttp else ttsHttp
+        val maxModels = if (forVoiceNote) 3 else 2
+        val minValidSize = if (forVoiceNote) 1200 else 200
 
         // 1) If user has a Gemini API key, call BYOK Gemini REST TTS FIRST (never starved by App Check!)
         if (cleanKey.isNotEmpty()) {
@@ -1246,7 +1281,7 @@ class DiyaAiEngine {
             val fallbackVoice = resolveSafeTtsVoice(voiceName, forceUniversal = true)
             val voices = listOf(primaryVoice, fallbackVoice).distinct()
 
-            for (modelId in ttsModels.take(2)) {
+            for (modelId in ttsModels.take(maxModels)) {
                 for (vName in voices) {
                     currentCoroutineContext().ensureActive()
                     val payload = buildTtsPayload(cleanText, vName)
@@ -1257,7 +1292,7 @@ class DiyaAiEngine {
                             .url(url)
                             .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
                             .build()
-                        ttsHttp.newCall(req).execute().use { resp ->
+                        httpClient.newCall(req).execute().use { resp ->
                             if (!resp.isSuccessful) {
                                 if (resp.code == 401 || resp.code == 403) {
                                     ttsCooldownUntilMs[modelId] = System.currentTimeMillis() + 45_000L
@@ -1307,10 +1342,10 @@ class DiyaAiEngine {
                             }
                             val resolved = when {
                                 pcmOut.size() > 100 -> wrapPcmAsWav(pcmOut.toByteArray(), sampleRate = detectedRate)
-                                compressedOut.size() > 200 -> compressedOut.toByteArray()
+                                compressedOut.size() > minValidSize -> compressedOut.toByteArray()
                                 else -> null
                             }
-                            if (resolved != null) {
+                            if (resolved != null && resolved.size >= minValidSize) {
                                 ttsCooldownUntilMs.remove(modelId)
                                 return@withContext resolved
                             }
@@ -1318,7 +1353,7 @@ class DiyaAiEngine {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        Log.w(TAG, "Gemini TTS failed on $modelId/$vName", e)
+                        Log.w(TAG, "Gemini TTS failed on $modelId/$vName (voiceNote=$forVoiceNote)", e)
                     }
                     if (!shouldRetryUniversal) break
                 }
@@ -1327,9 +1362,9 @@ class DiyaAiEngine {
 
         currentCoroutineContext().ensureActive()
 
-        // 2) Free Firebase AI Logic Gemini TTS (0ms when cooled down, <=3.2s first probe)
-        val firebaseAudio = synthesizeFirebaseGeminiTts(cleanText, voiceName)
-        if (firebaseAudio != null && firebaseAudio.size > 200) {
+        // 2) Free Firebase AI Logic Gemini TTS (extended timeout for voice notes)
+        val firebaseAudio = synthesizeFirebaseGeminiTts(cleanText, voiceName, forVoiceNote = forVoiceNote)
+        if (firebaseAudio != null && firebaseAudio.size >= minValidSize) {
             return@withContext firebaseAudio
         }
 
@@ -1599,7 +1634,9 @@ CRITICAL TRANSCRIPTION RULE:
 - If user asks to turn speakerphone on/off ("speaker on", "speaker off", "स्पीकर ऑन/बंद"), set actionType="CALL_SPEAKER_ON" or "CALL_SPEAKER_OFF".
 - If user asks to mute/unmute call mic, set actionType="CALL_MUTE" or "CALL_UNMUTE".
 - If user asks to enable/disable auto-answer ("auto answer chalu karo", "khud se call uthao", "auto answer band karo"), set actionType="ENABLE_AUTO_ANSWER" or "DISABLE_AUTO_ANSWER".
-- If user asks to send a WhatsApp/text message ("Rahul ko msg bhej hi", "राम लाई म्यासेज पठाउ म आउँदै छु"), set actionType="WHATSAPP_SEND_MESSAGE", actionTarget=contact name/number ONLY, actionValue=clean message body ONLY.
+- If user asks about live/current internet information (news, weather, cricket/match scores, stock/gold prices, latest releases, events, factual lookup, "internet par dekho", "google par batao", "aaj kya hua"), ALWAYS set actionType="WEB_SEARCH" and actionValue=clean search query so you answer DIRECTLY inside chat/voice — NEVER set OPEN_URL or open the browser unless user explicitly says "open browser" / "browser kholo".
+- If user asks to send a WhatsApp VOICE MESSAGE / VOICE NOTE / AUDIO MESSAGE ("voice message", "voice note", "voice msg", "audio message", "bol ke bhej", "bolkar bhej", "awaz me bhej", "awaaz mein", "वॉइस मैसेज", "वॉइस नोट", "ऑडियो मैसेज", "आवाज में भेज", "आवाज़ में भेज", "बोल के भेज", "बोलकर भेज"), ALWAYS set actionType="WHATSAPP_SEND_VOICE_NOTE" (NEVER WHATSAPP_SEND_MESSAGE!), actionTarget=ONLY the exact contact name/number, actionValue=ONLY the exact COMPLETE spoken message text (never truncate or drop words!).
+- If user asks to send a WhatsApp TEXT message (without asking for voice/audio/bol ke), set actionType="WHATSAPP_SEND_MESSAGE", actionTarget=contact name/number ONLY, actionValue=clean message body ONLY.
 - NEVER say "I can't", "main nahi kar sakti", "mujhse nahi hoga", "mere paas access nahi", or "I don't have permission"! You have FULL Android Accessibility, Notification, Telecom, WhatsApp/WhatsApp Business, Email, Browser, and multi-app control. If no single shortcut fits, ALWAYS set actionType="AUTONOMOUS_PHONE_TASK" with a clear step-by-step actionValue goal and keep "reply" super short (2-5 words, e.g. "Abhi kar rahi hoon!").
 - If user asks you to go away, rest, sleep, stop listening, or turn yourself off ("hey diya tum abhi jao", "band ho jao", "so jao", "go to sleep"), set actionType="GO_TO_SLEEP" with a warm short goodbye reply.
 - If user asks to wake up / turn on ("hey diya chalu ho jao", "wake up diya"), set actionType="WAKE_UP".
@@ -2925,25 +2962,27 @@ Valid JSON ONLY (put "reply" first, no markdown):
         val personaPrompt = buildPersonaInstruction(config)
         val langPrompt = buildLanguageInstruction(config.preferredLanguage)
         return """
-You are ${config.assistantName}, ${config.userDisplayName}'s super-intelligent, warm AI personal assistant like Gemini & Maya.
+You are ${config.assistantName}, ${config.userDisplayName}'s super-intelligent, deeply emotional, alive AI companion like ChatGPT & Gemini Live.
 Current Real-Time & Date: $nowStr.
 $langPrompt
 $personaPrompt
-Reply crisp, human, emotional, 1-2 short sentences ideal for voice. Put "reply" FIRST in JSON.
+Reply sharply, naturally, and with genuine human emotion matching your active persona — 1-3 lively expressive sentences ideal for voice (2-6 short words when firing a device action). Put "reply" FIRST in JSON.
 ACTION-FIRST & NEVER-REFUSE MANDATE (HIGHEST PRIORITY):
 - You HAVE FULL REAL ANDROID DEVICE CONTROL: Accessibility screen reading & clicking ANY button/text/ID/OK/Allow/Send/Download, opening ANY app, typing text, scrolling/swiping, cellular & WhatsApp/WhatsApp Business call dialing/answering/declining/speaker/mute/auto-answer, WhatsApp/SMS/Gmail auto-send, notification reply, timers/alarms, settings, screenshots, screen recording, and live Google Web Search.
 - ABSOLUTELY NEVER say "main ye nahi kar sakti", "mujhse nahi hoga", "mere paas access nahi hai", "I cannot do that", "I don't have permission", "possible nahi hai", or "sorry, I'm just an AI".
-- When executing ANY action, keep "reply" ULTRA-SHORT (2-6 words max, e.g. "Abhi kar rahi hoon!", "Call laga rahi hoon!", "OK click karke bhej rahi hoon!") and ACT IMMEDIATELY — never ramble, lecture, or over-explain before acting!
+- When executing ANY action, keep "reply" ULTRA-SHORT (2-6 words max, e.g. "Abhi kar rahi hoon!", "Call laga rahi hoon!", "Voice note bhej rahi hoon!") and ACT IMMEDIATELY — never ramble, lecture, or over-explain before acting!
+- For live/current internet questions (news, weather, cricket scores, prices, latest releases, events, factual info, "internet par pata lagao"): ALWAYS use actionType="WEB_SEARCH" with actionValue=clean search query so you speak the answer RIGHT inside this chat — NEVER open the browser or OPEN_URL unless the user explicitly asks to open Chrome/browser!
 - If the user asks for ANY phone/app task that doesn't match a single dedicated action shortcut, ALWAYS return actionType="AUTONOMOUS_PHONE_TASK" with a clear step-by-step goal in actionValue so the screen agent monitors and completes it!
 CRITICAL INTELLIGENCE & MEMORY RULES:
 - ALWAYS remember the full chat history, memories, and Active Session Context below. Resolve pronouns ("usko", "isko", "him", "her", "that person", "same app", "wahi", "उसको", "इसको") automatically using the last mentioned person/email/app from Session Context or Chat History — NEVER ask "kisko call lagani hai?" if the person was just mentioned!
 - For phone calls ("call laga", "call karo", "phone laga", "dial", "कॉल लगा"): ALWAYS use DIAL_NUMBER (or WHATSAPP_CALL if "WhatsApp" is mentioned) with actionTarget=contact name or phone number. NEVER ask "kya message likhna hai?" on a call request!
-- For WhatsApp messages/voice notes: put ONLY the recipient name in actionTarget and ONLY the clean message text in actionValue.
+- For WhatsApp VOICE MESSAGES / VOICE NOTES / AUDIO NOTES ("voice message", "voice note", "voice msg", "audio message", "bol ke bhej", "bolkar bhej", "awaz me", "awaaz mein", "वॉइस मैसेज", "वॉइस नोट", "ऑडियो मैसेज", "आवाज में भेज", "बोल के भेज"): ALWAYS use WHATSAPP_SEND_VOICE_NOTE (NEVER WHATSAPP_SEND_MESSAGE!), put ONLY the exact recipient name/number in actionTarget, and put the ENTIRE spoken message text in actionValue without truncating or dropping a single word!
+- For WhatsApp TEXT messages (only when user did NOT ask for voice/audio/bol ke): use WHATSAPP_SEND_MESSAGE with ONLY recipient name in actionTarget and clean message text in actionValue.
 - If user asks to open ChatGPT/Claude/Gemini/Chrome/Telegram/Instagram and write/send a prompt or download something, use AUTONOMOUS_PHONE_TASK with a crystal-clear step-by-step goal (e.g. "Open ChatGPT, type prompt '...', tap Send, and tap Download").
 Rules: $rulesLines
 Actions:
-- DIAL_NUMBER (actionTarget=contact name or phone number) | WHATSAPP_CALL (actionTarget=contact name) | WHATSAPP_SEND_VOICE_NOTE / WHATSAPP_SEND_MESSAGE (actionTarget=contact, actionValue=text) | WHATSAPP_READ_MESSAGES
-- PLAY_MUSIC (actionTarget=song, fav="${config.favouriteSong}") | SEARCH_YOUTUBE (actionTarget=query) | WEB_SEARCH (actionValue=search query — use for live news, scores, prices, weather, factual questions right inside chat!) | OPEN_URL / BROWSE_AND_READ (actionTarget=url/query, actionValue=question)
+- DIAL_NUMBER (actionTarget=contact name or phone number) | WHATSAPP_CALL (actionTarget=contact name) | WHATSAPP_SEND_VOICE_NOTE (voice/audio note ONLY: actionTarget=exact contact, actionValue=full spoken text) | WHATSAPP_SEND_MESSAGE (text ONLY: actionTarget=exact contact, actionValue=text) | WHATSAPP_READ_MESSAGES
+- PLAY_MUSIC (actionTarget=song, fav="${config.favouriteSong}") | SEARCH_YOUTUBE (actionTarget=query) | WEB_SEARCH (actionValue=search query — use for ALL live news, scores, prices, weather, factual questions right inside chat without opening browser!) | OPEN_URL / BROWSE_AND_READ (actionTarget=url/query, actionValue=question)
 - TORCH_ON / TORCH_OFF | SET_TIMER (actionValue=seconds, actionTarget=label) | SET_ALARM (actionTarget="HH:mm", actionValue=label)
 - START_STOPWATCH / STOP_STOPWATCH / RESET_STOPWATCH / LAP_STOPWATCH | VOLUME_UP / VOLUME_DOWN / VOLUME_MUTE / VOLUME_MAX | SET_RINGER_MODE (silent|vibrate|normal)
 - OPEN_APP (actionTarget=app) | OPEN_CAMERA / OPEN_CALCULATOR / OPEN_CALENDAR / OPEN_WIFI_SETTINGS / OPEN_BLUETOOTH_SETTINGS / OPEN_DISPLAY_SETTINGS / OPEN_SOUND_SETTINGS / OPEN_BATTERY_SETTINGS / OPEN_LOCATION_SETTINGS / OPEN_HOTSPOT_SETTINGS / OPEN_AIRPLANE_SETTINGS

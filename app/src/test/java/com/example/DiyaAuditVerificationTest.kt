@@ -997,4 +997,133 @@ class DiyaAuditVerificationTest {
         assertTrue(warmTimeQueryCtx.contains("Now:"))
         println("AUDIT_STABLE_LIVE_WARM_SOCKET_OK")
     }
+
+    @Test
+    fun videoDownloaderLinkDetectionAndQualitySorting() {
+        val igClip = "Look at this cool reel! https://www.instagram.com/reel/C8abc123XYZ/?igsh=foo)."
+        val extractedIg = com.example.media.DiyaVideoDownloader.extractBestVideoUrl(igClip)
+        assertEquals("https://www.instagram.com/reel/C8abc123XYZ/?igsh=foo", extractedIg)
+        assertEquals(
+            com.example.data.MediaPlatform.INSTAGRAM,
+            com.example.media.DiyaVideoDownloader.classifyPlatform(extractedIg!!),
+        )
+        assertTrue(com.example.media.DiyaVideoDownloader.isAutoDetectableMediaUrl(extractedIg))
+
+        val ytShort = "https://youtube.com/shorts/dQw4w9WgXcQ?si=test"
+        assertEquals("dQw4w9WgXcQ", com.example.media.DiyaVideoDownloader.extractYouTubeVideoId(ytShort))
+        assertEquals(
+            com.example.data.MediaPlatform.YOUTUBE,
+            com.example.media.DiyaVideoDownloader.classifyPlatform(ytShort),
+        )
+
+        val fbUrl = "https://fb.watch/abc123/"
+        assertEquals(
+            com.example.data.MediaPlatform.FACEBOOK,
+            com.example.media.DiyaVideoDownloader.classifyPlatform(fbUrl),
+        )
+        assertTrue(com.example.media.DiyaVideoDownloader.isAutoDetectableMediaUrl(fbUrl))
+
+        val genericWeb = "https://example.com/about"
+        assertFalse(com.example.media.DiyaVideoDownloader.isAutoDetectableMediaUrl(genericWeb))
+        assertTrue(com.example.media.DiyaVideoDownloader.isAutoDetectableMediaUrl("https://cdn.site.com/clip.mp4?token=1"))
+
+        val sorted = com.example.media.DiyaVideoDownloader.sortOptionsHighestFirst(
+            listOf(
+                com.example.data.VideoQualityOption(
+                    id = "360", label = "360p", shortTag = "360p", height = 360, qualityScore = 3600,
+                    downloadUrl = "https://example.com/360.mp4",
+                ),
+                com.example.data.VideoQualityOption(
+                    id = "audio", label = "Audio Only", shortTag = "M4A", height = 0, qualityScore = 500,
+                    downloadUrl = "https://example.com/audio.m4a", isAudioOnly = true,
+                ),
+                com.example.data.VideoQualityOption(
+                    id = "2160", label = "2160p 4K", shortTag = "2160p", height = 2160, qualityScore = 21600,
+                    downloadUrl = "https://example.com/2160.mp4",
+                ),
+                com.example.data.VideoQualityOption(
+                    id = "1080", label = "1080p", shortTag = "1080p", height = 1080, qualityScore = 10800,
+                    downloadUrl = "https://example.com/1080.mp4",
+                ),
+            ),
+        )
+        assertEquals("2160", sorted.first().id)
+        assertTrue(sorted.first().isHighestRecommended)
+        assertFalse(sorted[1].isHighestRecommended)
+        assertTrue(sorted.last().isAudioOnly)
+        println("AUDIT_VIDEO_DOWNLOADER_OK: count=${sorted.size}")
+    }
+
+    @Test
+    fun enhancedPersonasAndInlineLiveWebSearchAreConfigured() {
+        val ai = DiyaAiEngine()
+        val gfInstr = ai.buildPersonaInstruction(LocalAppConfig(personaMode = PersonaMode.GF.name))
+        assertTrue(gfInstr.contains("affectionate", ignoreCase = true))
+        assertTrue(gfInstr.contains("jealousy", ignoreCase = true))
+
+        val nautankiInstr = ai.buildPersonaInstruction(LocalAppConfig(personaMode = PersonaMode.NAUTANKI.name))
+        assertTrue(nautankiInstr.contains("Nautanki"))
+        assertTrue(nautankiInstr.contains("dramatic", ignoreCase = true))
+
+        PersonaMode.entries.forEach { mode ->
+            val instr = ai.buildPersonaInstruction(LocalAppConfig(personaMode = mode.name, customPersonaPrompt = "Sharp storyteller"))
+            if (mode == PersonaMode.CUSTOM) {
+                assertTrue("Expected custom prompt included", instr.contains("Sharp storyteller"))
+            } else {
+                assertTrue("Expected rich persona text for ${mode.name}", instr.length >= 60)
+            }
+        }
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val liveSession = com.example.ai.DiyaLiveSession(
+            context = context,
+            aiEngine = ai,
+            onTranscriptUpdate = { _, _ -> },
+            onTurnFinished = { _, _ -> },
+            onToolCall = { _, _ -> "" },
+        )
+        val payload = liveSession.buildSetupPayload("gemini-2.5-flash-native-audio-preview-12-2025")
+        assertTrue("Live setup payload must declare web_search tool", payload.contains("\"web_search\""))
+        assertTrue("Live setup payload must instruct inline web search", payload.contains("LIVE INTERNET SEARCH RULE"))
+        assertTrue("Live setup payload must enforce voice note vs text rule", payload.contains("WHATSAPP VOICE NOTE VS TEXT RULE"))
+        println("AUDIT_LIVE_SEARCH_AND_PERSONAS_OK")
+    }
+
+    @Test
+    fun whatsappVoiceNoteIntentAndMessageParsingWorkAcrossWordOrders() {
+        assertTrue(DiyaActionExecutor.isVoiceNoteIntent("Rahul ko voice message bhej do hi bro"))
+        assertTrue(DiyaActionExecutor.isVoiceNoteIntent("hi bro bolke Rahul ko voice note bhejo"))
+        assertTrue(DiyaActionExecutor.isVoiceNoteIntent("राहुल को वॉइस मैसेज भेज दो हाय ब्रो"))
+        assertTrue(DiyaActionExecutor.isVoiceNoteIntent("send audio message to Aman saying I am coming"))
+        assertFalse(DiyaActionExecutor.isVoiceNoteIntent("Rahul ko text message bhej do hi bro"))
+        assertFalse(DiyaActionExecutor.isVoiceNoteIntent("Rahul ko call laga do"))
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val hub = NativeEngineHub(context)
+        val exec = DiyaActionExecutor(context, hub)
+
+        val (c1, m1) = exec.cleanWhatsAppMessageParts("Rahul ko voice message bhej do hi bro", "")
+        assertEquals("Rahul", c1)
+        assertEquals("hi bro", m1)
+
+        val (c2, m2) = exec.cleanWhatsAppMessageParts("Rahul ko hi bro karke voice message bhej do", "")
+        assertEquals("Rahul", c2)
+        assertEquals("hi bro", m2)
+
+        val (c3, m3) = exec.cleanWhatsAppMessageParts("hi bro bolke Rahul ko voice note bhej do", "")
+        assertEquals("Rahul", c3)
+        assertEquals("hi bro", m3)
+
+        val (c4, m4) = exec.cleanWhatsAppMessageParts("राहुल को वॉइस मैसेज भेज दो हाय ब्रो", "")
+        assertEquals("राहुल", c4)
+        assertEquals("हाय ब्रो", m4)
+
+        val (c5, m5) = exec.cleanWhatsAppMessageParts("Rahul", "hi bro")
+        assertEquals("Rahul", c5)
+        assertEquals("hi bro", m5)
+
+        println("AUDIT_VOICE_NOTE_PARSING_OK: ($c1|$m1) ($c2|$m2) ($c3|$m3) ($c4|$m4)")
+    }
 }
+
+

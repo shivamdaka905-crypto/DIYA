@@ -446,8 +446,90 @@ data class MarketingCampaignResult(
     val imagePrompt: String,
 )
 
+enum class MediaPlatform(val displayName: String, val badgeText: String) {
+    YOUTUBE("YouTube", "YT"),
+    INSTAGRAM("Instagram", "IG"),
+    FACEBOOK("Facebook", "FB"),
+    TIKTOK("TikTok", "TT"),
+    X_TWITTER("X / Twitter", "X"),
+    REDDIT("Reddit", "RD"),
+    VIMEO("Vimeo", "VM"),
+    PINTEREST("Pinterest", "PIN"),
+    THREADS("Threads", "TH"),
+    DIRECT_MEDIA("Direct Media", "MP4"),
+    WEB_VIDEO("Web Video", "WEB"),
+    ;
+
+    companion object {
+        fun safeFrom(raw: String?): MediaPlatform =
+            entries.firstOrNull { it.name.equals(raw, true) } ?: WEB_VIDEO
+    }
+}
+
+data class VideoQualityOption(
+    val id: String,
+    val label: String,
+    val shortTag: String,
+    val width: Int = 0,
+    val height: Int = 0,
+    val fps: Int = 0,
+    val qualityScore: Int = 0,
+    val mimeType: String = "video/mp4",
+    val downloadUrl: String,
+    val audioMuxUrl: String? = null,
+    val estimatedBytes: Long = -1L,
+    val referer: String? = null,
+    val userAgent: String? = null,
+    val isAudioOnly: Boolean = false,
+    val isHighestRecommended: Boolean = false,
+    val hasAudioTrack: Boolean = true,
+)
+
+data class VideoAnalysisResult(
+    val originalUrl: String,
+    val normalizedUrl: String,
+    val platform: MediaPlatform,
+    val title: String,
+    val author: String = "",
+    val durationSec: Long = 0L,
+    val thumbnailUrl: String? = null,
+    val options: List<VideoQualityOption>,
+    val note: String? = null,
+)
+
+data class VideoDownloadProgress(
+    val active: Boolean = false,
+    val title: String = "",
+    val qualityLabel: String = "",
+    val platform: MediaPlatform = MediaPlatform.WEB_VIDEO,
+    val progressFraction: Float = 0f,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = -1L,
+    val stageText: String = "",
+)
+
+data class DownloadedMediaItem(
+    val id: String,
+    val title: String,
+    val platform: String,
+    val qualityLabel: String,
+    val fileSizeBytes: Long,
+    val mimeType: String,
+    val contentUriString: String,
+    val sourceUrl: String,
+    val downloadedAtMillis: Long = System.currentTimeMillis(),
+)
+
+data class DetectedVideoLink(
+    val url: String,
+    val platform: MediaPlatform,
+    val sourceLabel: String = "Clipboard",
+    val detectedAtMillis: Long = System.currentTimeMillis(),
+)
+
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>
     data class Error(val message: String) : UiState<Nothing>
 }
+

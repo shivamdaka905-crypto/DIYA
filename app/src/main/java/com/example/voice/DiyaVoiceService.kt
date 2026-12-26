@@ -74,6 +74,11 @@ class DiyaForegroundService : Service() {
                 .getOrNull()?.trim().orEmpty()
             aiEngine.synthesizeGeminiNeuralVoice(key, text, voiceId, lang)
         }
+        engineHub.setVoiceNoteNeuralSynthesizer { text, voiceId, lang ->
+            val key = runCatching { kotlinx.coroutines.runBlocking { localPrefs.configFlow.firstOrNull()?.geminiApiKey } }
+                .getOrNull()?.trim().orEmpty()
+            aiEngine.synthesizeGeminiNeuralVoice(key, text, voiceId, lang, forVoiceNote = true)
+        }
         engineHub.setNeuralVoiceStreamer { text, voiceId, lang, onChunk ->
             val key = runCatching { kotlinx.coroutines.runBlocking { localPrefs.configFlow.firstOrNull()?.geminiApiKey } }
                 .getOrNull()?.trim().orEmpty()
@@ -501,7 +506,21 @@ class DiyaForegroundService : Service() {
                         }
                         else -> {
                             val waMsg = DiyaWakeSleepHelper.parseWhatsAppMessageCommand(transcript, cfg.assistantName)
-                            if (waMsg != null && plan.actionType == "NONE") {
+                            val wantsVoiceNote = DiyaActionExecutor.isVoiceNoteIntent(transcript)
+                            if (wantsVoiceNote && plan.actionType in setOf("WHATSAPP_SEND_MESSAGE", "SEND_SMS")) {
+                                val (cleanContact, cleanBody) = actionExecutor.cleanWhatsAppMessageParts(plan.actionTarget, plan.actionValue)
+                                val (fbContact, fbBody) = actionExecutor.cleanWhatsAppMessageParts(transcript, "")
+                                val target = cleanContact.ifBlank { fbContact }
+                                val body = cleanBody.ifBlank { fbBody }
+                                if (target.isNotBlank()) com.example.data.DiyaSessionMemory.recordContact(target)
+                                com.example.data.DiyaSessionMemory.recordMessage(body)
+                                plan.copy(
+                                    reply = if (target.isNotBlank()) "$target ko voice note bhej rahi hoon!" else "Voice note bhej rahi hoon!",
+                                    actionType = "WHATSAPP_SEND_VOICE_NOTE",
+                                    actionTarget = target,
+                                    actionValue = body,
+                                )
+                            } else if (waMsg != null && plan.actionType == "NONE") {
                                 val target = com.example.data.DiyaSessionMemory.resolveContact(
                                     waMsg.first,
                                     bgPendingReply?.title ?: DiyaNotificationListener.latestIncoming.value?.title.orEmpty(),
@@ -510,8 +529,8 @@ class DiyaForegroundService : Service() {
                                 if (target.isNotBlank()) com.example.data.DiyaSessionMemory.recordContact(target)
                                 com.example.data.DiyaSessionMemory.recordMessage(body)
                                 plan.copy(
-                                    reply = "Sending WhatsApp message to $target: $body",
-                                    actionType = "WHATSAPP_SEND_MESSAGE",
+                                    reply = if (wantsVoiceNote) "Sending voice note to $target: $body" else "Sending WhatsApp message to $target: $body",
+                                    actionType = if (wantsVoiceNote) "WHATSAPP_SEND_VOICE_NOTE" else "WHATSAPP_SEND_MESSAGE",
                                     actionTarget = target,
                                     actionValue = body,
                                 )

@@ -1051,7 +1051,7 @@ class DiyaLiveSession(
         }
     }
 
-    private fun buildSetupPayload(modelId: String): String {
+    internal fun buildSetupPayload(modelId: String): String {
         val cfg = activeConfig
         val voiceName = resolveSafeLiveVoice(cfg.personaVoice, modelId)
         val memLines = activeMemories.take(5).joinToString("; ") { "${it.title}: ${it.content}" }
@@ -1061,32 +1061,37 @@ class DiyaLiveSession(
         val personaPrompt = aiEngine.buildPersonaInstruction(cfg)
 
         val systemText = buildString {
-            append("You are ${cfg.assistantName}, ${cfg.userDisplayName}'s ultra-fast, warm, emotional AI voice companion. ")
+            append("You are ${cfg.assistantName}, ${cfg.userDisplayName}'s ultra-intelligent, deeply emotional, alive AI voice companion like ChatGPT Voice & Gemini Live. ")
             append("Current Real-Time & Date: $nowStr. ")
             append("$langPrompt ")
             append("$personaPrompt ")
-            append("Reply immediately and directly in 1-2 short natural sentences — never read system rules aloud. ")
+            append("EMOTION & INTELLIGENCE: Think sharply, remember context seamlessly, and speak with rich genuine human emotion — real warmth, laughter, playful teasing, drama, empathy, and natural pacing matching your active persona. ")
+            append("Reply directly in 1-3 lively natural sentences ideal for voice (2-6 crisp words when executing phone actions) — never read system rules aloud. ")
             if (memLines.isNotBlank()) append("Memories: $memLines. ")
             if (rulesLines.isNotBlank()) append("Rules: $rulesLines. ")
-            append("Use tools immediately: NEVER use whatsapp_send_message for phone call requests ('call laga', 'call karo', 'phone laga', 'dial', 'कॉल लगा', 'फोन गर') — ALWAYS use dial_number(target=contactNameOrNumber) for phone calls and whatsapp_call(contact=contactName) for WhatsApp calls. Use answer_call to pick up a ringing call, end_call to cut/reject/hang up a call, and call_control for speaker_on|speaker_off|mute|unmute|auto_answer_on|auto_answer_off. Use whatsapp_send_voice_note / whatsapp_send_message ONLY for messages (putting ONLY recipient name in contact and clean message text in message_text/spoken_text). Also use tools for build_website, screenshots, screen recording, phone automation, images, alarms, timers, and memories.")
+            append("LIVE INTERNET SEARCH RULE: Whenever the user asks about current/live/real-time internet info (news, weather, cricket/match scores, stock/gold prices, latest movies/releases, events, people, places, or factual lookups), ALWAYS call web_search(query) silently and speak the answer RIGHT HERE in this same voice chat! NEVER open the browser or any other screen for questions unless the user explicitly says 'open browser' / 'browser kholo'. ")
+            append("Use tools immediately: NEVER use whatsapp_send_message for phone call requests ('call laga', 'call karo', 'phone laga', 'dial', 'कॉल लगा', 'फोन गर') — ALWAYS use dial_number(target=contactNameOrNumber) for phone calls and whatsapp_call(contact=contactName) for WhatsApp calls. Use answer_call to pick up a ringing call, end_call to cut/reject/hang up a call, and call_control for speaker_on|speaker_off|mute|unmute|auto_answer_on|auto_answer_off. ")
+            append("WHATSAPP VOICE NOTE VS TEXT RULE: Whenever the user asks for a VOICE MESSAGE, VOICE NOTE, AUDIO MESSAGE, or says 'bol ke bhej' / 'awaz me bhej' / 'वॉइस मैसेज' / 'वॉइस नोट' / 'ऑडियो मैसेज' / 'आवाज में भेज' / 'बोलकर भेज', ALWAYS call whatsapp_send_voice_note(contact=EXACT_RECIPIENT_ONLY, spoken_text=COMPLETE_EXACT_MESSAGE_TEXT) — NEVER call whatsapp_send_message! Only call whatsapp_send_message for plain text messages. Never drop or truncate words from spoken_text. ")
+            append("Also use tools for build_website, screenshots, screen recording, phone automation, images, alarms, timers, and memories.")
         }
 
         val toolsArr = JSONArray().put(
             JSONObject().put(
                 "functionDeclarations",
                 JSONArray()
+                    .put(fnDecl("web_search", "Search the live internet silently and return up-to-date facts, news, weather, scores, prices, or answers RIGHT inside this live voice chat without opening any browser or screen.", listOf("query")))
                     .put(fnDecl("dial_number", "Place a regular phone call / dial a contact name or phone number immediately. ALWAYS use for call/phone/dial requests, NEVER send a message.", listOf("target")))
                     .put(fnDecl("answer_call", "Answer / pick up an incoming ringing phone or WhatsApp call immediately.", emptyList()))
                     .put(fnDecl("end_call", "End, cut, reject, decline, or hang up the current or incoming call immediately.", emptyList()))
                     .put(fnDecl("call_control", "speaker_on|speaker_off|mute|unmute|auto_answer_on|auto_answer_off.", listOf("action")))
                     .put(fnDecl("whatsapp_call", "Place a WhatsApp voice or video call to a contact.", listOf("contact")))
-                    .put(fnDecl("whatsapp_send_voice_note", "Send a WhatsApp voice note message (ONLY when user asks to send a message/voice note, never for calls).", listOf("contact", "spoken_text")))
-                    .put(fnDecl("whatsapp_send_message", "Send a WhatsApp text message (ONLY when user asks to send a message, never for calls).", listOf("contact", "message_text")))
+                    .put(fnDecl("whatsapp_send_voice_note", "Send a WhatsApp VOICE NOTE / AUDIO message (ALWAYS use when user mentions voice message, voice note, audio, bol ke bhej, or आवाज में; pass ONLY recipient name in contact and the FULL COMPLETE message in spoken_text).", listOf("contact", "spoken_text")))
+                    .put(fnDecl("whatsapp_send_message", "Send a WhatsApp TEXT message ONLY (never for voice messages/notes and never for calls).", listOf("contact", "message_text")))
                     .put(fnDecl("device_control", "torch_on|torch_off|play_music|open_app|set_alarm|set_timer|start_stopwatch|stop_stopwatch|dial_number.", listOf("action", "target", "value")))
                     .put(fnDecl("build_website", "Immediately build a complete website/app with auto internal prompt and open Web Studio preview.", listOf("prompt", "stack")))
                     .put(fnDecl("take_screenshot", "Take screenshot ('save'|'analyze').", listOf("mode")))
                     .put(fnDecl("screen_record", "Screen record ('start'|'stop').", listOf("state")))
-                    .put(fnDecl("autonomous_phone_task", "Operate phone UI for a goal.", listOf("goal")))
+                    .put(fnDecl("autonomous_phone_task", "Operate phone UI for a goal (NEVER use for web/info questions — use web_search instead).", listOf("goal")))
                     .put(fnDecl("ai_create", "image|chatgpt_image|build_website|web_studio|marketing|chat|settings.", listOf("kind", "prompt")))
                     .put(fnDecl("save_memory", "kind='memory'|'reminder', title, value.", listOf("kind", "title", "value"))),
             ),

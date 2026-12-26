@@ -253,12 +253,19 @@ class DiyaActionExecutor(
             ?: return "WhatsApp is not installed on this phone."
 
         val (cleanTarget, cleanSpoken) = cleanWhatsAppMessageParts(contactOrNumber, spokenText)
+        val finalSpoken = cleanSpoken.ifBlank { spokenText }.trim()
+        if (finalSpoken.isEmpty()) {
+            return "Voice note message is empty — tell me exactly what to say."
+        }
         val resolved = resolveWhatsAppContact(cleanTarget)
+        if (resolved == null && cleanTarget.isBlank()) {
+            return "Please tell me which contact should receive this voice note."
+        }
         val audioFile = engineHub.synthesizeVoiceNoteFile(
-            text = cleanSpoken.ifBlank { spokenText },
+            text = finalSpoken,
             voiceId = config.personaVoice,
             preferredLanguage = config.preferredLanguage,
-        ) ?: return "Could not create voice note audio — please check TTS settings."
+        ) ?: return "Could not create complete voice note audio — please check TTS settings."
 
         return try {
             val uri = FileProvider.getUriForFile(
@@ -279,11 +286,13 @@ class DiyaActionExecutor(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            val displayTarget = resolved?.displayName?.ifBlank { contactOrNumber } ?: contactOrNumber
-            val fallbackSearch = resolved?.displayName ?: transliterateDevanagariToLatin(contactOrNumber)
-            if ((displayTarget.isNotBlank() || resolved != null) && DiyaAccessibilityService.instance != null) {
+            val displayTarget = resolved?.displayName?.ifBlank { cleanTarget } ?: cleanTarget
+            val fallbackSearch = resolved?.displayName ?: transliterateDevanagariToLatin(cleanTarget).ifBlank { cleanTarget }
+            // Only auto-send when we have a high-confidence direct JID OR a specific clean name (never blind-send to random chats!).
+            val allowAutoSend = (resolved != null || cleanTarget.length >= 2) && DiyaAccessibilityService.instance != null
+            if (allowAutoSend) {
                 DiyaAccessibilityService.scheduleWhatsAppAutoSend(
-                    contactQuery = contactOrNumber,
+                    contactQuery = cleanTarget,
                     resolvedDisplayName = fallbackSearch,
                     hasDirectJid = resolved != null,
                     isVoiceNote = true,
@@ -293,9 +302,9 @@ class DiyaActionExecutor(
             appContext.startActivity(shareIntent)
             val lockNote = if (DiyaAssistantHelper.isDeviceLocked(appContext)) " (Will send once unlocked)" else ""
             if (resolved != null) {
-                "Sending voice note directly to ${resolved.displayName} on WhatsApp.$lockNote"
-            } else if (DiyaAccessibilityService.instance != null && contactOrNumber.isNotBlank()) {
-                "Sending voice note to '$contactOrNumber' on WhatsApp.$lockNote"
+                "Sending complete voice note directly to ${resolved.displayName} on WhatsApp.$lockNote"
+            } else if (allowAutoSend) {
+                "Opening WhatsApp to send voice note to '$displayTarget' — please confirm the contact if prompted.$lockNote"
             } else {
                 "Voice note ready — pick a contact in WhatsApp and tap Send.$lockNote"
             }
@@ -309,15 +318,40 @@ class DiyaActionExecutor(
         var cleanContact = rawContact.trim()
         var cleanMessage = rawMessage.trim()
 
+        val msgKindNoun = """(?:voice\s+message|voice\s+msg|voice\s+note|audio\s+message|audio\s+note|message|msg|text|whatsapp|वॉइस\s+मैसेज|वॉइस\s+मेसेज|वॉइस\s+नोट|ऑडियो\s+मैसेज|ऑडियो\s+नोट|आवा[जज़]\s+मैसेज|मैसेज|मेसेज|म्यासेज|संदेश)"""
+        val sendVerb = """(?:bhej\s+do|bhejo|bhej\s+de|bhej\s+dena|bhej|bhejna|send\s+karo|send\s+kardo|send\s+kar\s+do|send\s+kar|send|karo|kardo|kar\s+do|kar\s+de|kar|likho|likh\s+do|bol\s+ke\s+bhej\s+do|bol\s+ke\s+bhejo|bol\s+ke\s+bhej|bolkar\s+bhej\s+do|bolkar\s+bhejo|bolkar\s+bhej|pathau|patha\s+de|patha|भेज\s+दो|भेजो|भेज\s+दे|भेज\s+दिअ|भेज|करो|लिखो|पठाउ|पठाउनुहोस्|पठाउनुस्|पठा)"""
         val cuePatterns = listOf(
-            Regex("""^(.+?)\s+(?:ko|ke|lai|को|के|लाई|लै)\s+(?:whatsapp\s+(?:par|pe|ma|me)\s+|व्हाट्सएप\s+(?:पर|पे|मा|मे)\s+)?(?:voice\s+note|message|msg|text|whatsapp|मैसेज|मेसेज|म्यासेज|संदेश)\s+(?:bhej\s+do|bhejo|bhej\s+de|bhej|bhejna|send\s+karo|send\s+kar|karo|kardo|kar\s+do|kar|likho|likh\s+do|pathau|patha\s+de|patha|भेज\s+दो|भेजो|भेज\s+दे|भेज\s+दिअ|भेज|करो|लिखो|पठाउ|पठाउनुहोस्|पठाउनुस्|पठा)\s*(?:ki|that|कि|[,:\-])*\s*(.+)$""", RegexOption.IGNORE_CASE),
-            Regex("""^(.+?)\s+(?:ko|ke|lai|को|के|लाई|लै)\s+(?:whatsapp\s+karo|whatsapp\s+kar|msg\s+karo|text\s+karo|bol\s+do|bolo|likho|लिखो|बोल\s+दो|बोलो|म्यासेज\s+पठाउ|मैसेज\s+भेज)\s*(?:ki|that|कि|[,:\-])*\s*(.+)$""", RegexOption.IGNORE_CASE),
-            Regex("""^(?:send\s+(?:a\s+)?(?:whatsapp\s+)?(?:message|msg|text|voice\s+note)\s+to|message\s+to|text\s+to|msg\s+to|whatsapp\s+to)\s+(.+?)\s*(?:,\s*|:\s*|\s+saying\s+|\s+that\s+|\s+ki\s+)(.+)$""", RegexOption.IGNORE_CASE),
+            // "<contact> ko [whatsapp par] <voice message|msg> bhej do <body...>"
+            Regex("""^(.+?)\s+(?:ko|ke|lai|को|के|लाई|लै)\s+(?:whatsapp\s+(?:par|pe|ma|me)\s+|व्हाट्सएप\s+(?:पर|पे|मा|मे)\s+)?(?:ek\s+|एक\s+)?$msgKindNoun\s+$sendVerb\s*(?:ki|that|कि|[,:\-])*\s*(.+)$""", RegexOption.IGNORE_CASE),
+            // "<contact> ko <body...> [karke/bolke] [voice message|msg] bhej do"
+            Regex("""^(.+?)\s+(?:ko|ke|lai|को|के|लाई|लै)\s+(?:whatsapp\s+(?:par|pe|ma|me)\s+|व्हाट्सएप\s+(?:पर|पे|मा|मे)\s+)?(.+?)\s*(?:karke|bol\s+ke|bolke|bolkar|करके|बोल\s+के|बोलकर)?\s*(?:ek\s+|एक\s+)?$msgKindNoun\s+$sendVerb\s*$""", RegexOption.IGNORE_CASE),
+            // "<contact> ko whatsapp karo / bol do / likho <body...>"
+            Regex("""^(.+?)\s+(?:ko|ke|lai|को|के|लाई|लै)\s+(?:whatsapp\s+karo|whatsapp\s+kar|msg\s+karo|text\s+karo|bol\s+ke\s+bhej\s+do|bol\s+ke\s+bhejo|bolkar\s+bhejo|bol\s+do|bolo|likho|लिखो|बोल\s+के\s+भेज\s+दो|बोल\s+दो|बोलो|म्यासेज\s+पठाउ|मैसेज\s+भेज)\s*(?:ki|that|कि|[,:\-])*\s*(.+)$""", RegexOption.IGNORE_CASE),
+            // "send (a) (whatsapp) (voice message|voice note|message) to <contact> saying/that/:/, <body...>"
+            Regex("""^(?:send\s+(?:a\s+)?(?:whatsapp\s+)?$msgKindNoun\s+to|message\s+to|text\s+to|msg\s+to|whatsapp\s+to)\s+(.+?)\s*(?:,\s*|:\s*|\s+saying\s+|\s+that\s+|\s+ki\s+)(.+)$""", RegexOption.IGNORE_CASE),
+        )
+        // Reversed Hindi/Hinglish: "<body> [karke/bolke] <contact> ko [voice message] bhej do"
+        val reversedPattern = Regex(
+            """^(.+?)\s+(?:karke|bol\s+ke|bolke|bolkar|करके|बोल\s+के|बोलकर)\s+(?:ek\s+|एक\s+)?(?:whatsapp\s+(?:par|pe)\s+|व्हाट्सएप\s+(?:पर|पे)\s+)?(.+?)\s+(?:ko|ke|lai|को|के|लाई|लै)\s+(?:$msgKindNoun\s+)?$sendVerb\s*$""",
+            RegexOption.IGNORE_CASE,
         )
 
         fun applyPatterns(source: String, replaceContactIfPresent: Boolean, replaceMessageAlways: Boolean) {
+            val trimmed = source.trim()
+            val rev = reversedPattern.find(trimmed)
+            if (rev != null) {
+                val msgPart = rev.groupValues[1].trim().trim('"', '\'', '“', '”', '‘', '’')
+                val namePart = rev.groupValues[2].trim().trim('"', '\'', '“', '”', '‘', '’', ',')
+                if (namePart.isNotEmpty() && (replaceContactIfPresent || cleanContact.isBlank())) {
+                    cleanContact = namePart
+                }
+                if (msgPart.isNotEmpty() && (replaceMessageAlways || cleanMessage.isBlank())) {
+                    cleanMessage = msgPart
+                }
+                return
+            }
             for (rx in cuePatterns) {
-                val m = rx.find(source.trim()) ?: continue
+                val m = rx.find(trimmed) ?: continue
                 val namePart = m.groupValues[1].trim().trim('"', '\'', '“', '”', '‘', '’', ',')
                 val msgPart = m.groupValues[2].trim().trim('"', '\'', '“', '”', '‘', '’')
                 if (namePart.isNotEmpty() && (replaceContactIfPresent || cleanContact.isBlank())) {
@@ -326,28 +360,34 @@ class DiyaActionExecutor(
                 if (msgPart.isNotEmpty() && (replaceMessageAlways || cleanMessage.isBlank())) {
                     cleanMessage = msgPart
                 }
-                break
+                return
             }
         }
 
         // First clean if the message itself echoed the full spoken command
-        // e.g. contact="Vishal Yadav", message="Vishal Yadav ko message bhej hi bro"
         applyPatterns(cleanMessage, replaceContactIfPresent = cleanContact.isBlank(), replaceMessageAlways = true)
         // Next clean if the contact field holds the full spoken command
-        // e.g. contact="Vishal Yadav ko message bhej hi bro", message=""
         applyPatterns(cleanContact, replaceContactIfPresent = true, replaceMessageAlways = cleanMessage.isBlank())
 
         // Also strip a repeated leading "<contact> ko ..." prefix if AI left it in message
         if (cleanContact.isNotBlank() && cleanMessage.isNotBlank()) {
             val escapedName = Regex.escape(cleanContact)
             val dupPrefix = Regex(
-                """^$escapedName\s+(?:ko|ke|lai|को|के|लाई|लै)\s+(?:message|msg|text|whatsapp|मैसेज|मेसेज|म्यासेज|संदेश)?\s*(?:bhej\s+do|bhejo|bhej|karo|bolo|pathau|patha|भेजो|भेज|पठाउ|पठा)?\s*[,:\-]*\s*""",
+                """^$escapedName\s+(?:ko|ke|lai|को|के|लाई|लै)\s+(?:$msgKindNoun)?\s*(?:$sendVerb)?\s*[,:\-]*\s*""",
                 RegexOption.IGNORE_CASE,
             )
             cleanMessage = cleanMessage.replace(dupPrefix, "").trim()
         }
 
-        cleanContact = cleanContact.trim('"', '\'', '“', '”', '‘', '’', ',', ' ')
+        // Strip trailing voice-note phrasing accidentally left inside message body
+        cleanMessage = cleanMessage
+            .replace(Regex("""\s+(?:karke|bol\s+ke|bolke|bolkar|करके|बोल\s+के|बोलकर)\s*$""", RegexOption.IGNORE_CASE), "")
+            .trim()
+
+        cleanContact = cleanContact
+            .replace(Regex("""\b(?:whatsapp|voice\s+message|voice\s+msg|voice\s+note|audio\s+message|audio\s+note|वॉइस\s+मैसेज|वॉइस\s+नोट|ऑडियो\s+मैसेज)\b""", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim('"', '\'', '“', '”', '‘', '’', ',', ' ')
         cleanMessage = cleanMessage.trim('"', '\'', '“', '”', '‘', '’', ' ')
         return cleanContact to cleanMessage
     }
@@ -615,7 +655,7 @@ class DiyaActionExecutor(
                     val digits = jidPart.substringBefore("@").filter { it.isDigit() }
                     if (digits.length < 7) continue
                     val score = scoreContactNameMatch(trimmed, dName)
-                    if (score >= 0.56) {
+                    if (score >= 0.72) {
                         candidates += (score + 0.05) to ResolvedWhatsAppContact(dName, digits, jidPart)
                     }
                 }
@@ -640,7 +680,7 @@ class DiyaActionExecutor(
                     if (dName.isBlank() || num.isBlank()) continue
                     val digits = normalizeDigitsForWhatsApp(num) ?: continue
                     val score = scoreContactNameMatch(trimmed, dName)
-                    if (score >= 0.56) {
+                    if (score >= 0.72) {
                         candidates += score to ResolvedWhatsAppContact(dName, digits, "$digits@s.whatsapp.net")
                     }
                 }
@@ -1356,6 +1396,15 @@ class DiyaActionExecutor(
     companion object {
         private const val TAG = "DiyaActionExecutor"
         var activeActivityRef: WeakReference<Activity>? = null
+
+        private val VOICE_NOTE_CUE_REGEX = Regex(
+            """\b(?:voice\s*(?:message|msg|note|sms)|audio\s*(?:message|msg|note)|bol\s*ke\s*bhej|bolke\s*bhej|bolkar\s*bhej|awa+z\s*(?:me|mein|m)\s*(?:bhej|message|msg|send))\b|(?:वॉइस\s*(?:मैसेज|मेसेज|नोट)|ऑडियो\s*(?:मैसेज|नोट)|आवा[जज़]\s*(?:में\s*भेज|मैसेज|मेसेज)|बोल\s*के\s*भेज|बोलकर\s*भेज)""",
+            RegexOption.IGNORE_CASE,
+        )
+
+        fun isVoiceNoteIntent(text: String): Boolean =
+            text.isNotBlank() && VOICE_NOTE_CUE_REGEX.containsMatchIn(text.trim())
+
         val DEVANAGARI_INDEPENDENT_VOWELS = mapOf(
             'अ' to "a", 'आ' to "a", 'इ' to "i", 'ई' to "i",
             'उ' to "u", 'ऊ' to "u", 'ऋ' to "ri", 'ए' to "e",
