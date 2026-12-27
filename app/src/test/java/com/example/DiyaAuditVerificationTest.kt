@@ -1124,6 +1124,177 @@ class DiyaAuditVerificationTest {
 
         println("AUDIT_VOICE_NOTE_PARSING_OK: ($c1|$m1) ($c2|$m2) ($c3|$m3) ($c4|$m4)")
     }
+
+    @Test
+    fun videoDownloaderAllSiteExtractorsAndHelpers() {
+        val dl = com.example.media.DiyaVideoDownloader
+
+        // Instagram shortcodes (including tracking query params & share redirects)
+        assertEquals("C8abc123XYZ", dl.extractInstagramShortcode("https://www.instagram.com/reel/C8abc123XYZ/?igsh=Wd0cG8waXUzMmMxNw=="))
+        assertEquals("DB99_xy-12", dl.extractInstagramShortcode("https://instagram.com/reels/DB99_xy-12/"))
+        assertEquals("C_post001", dl.extractInstagramShortcode("https://www.instagram.com/p/C_post001/?utm_source=ig_web"))
+        assertEquals("C_tv999", dl.extractInstagramShortcode("https://www.instagram.com/user123/tv/C_tv999/"))
+        assertEquals(null, dl.extractInstagramShortcode("https://www.instagram.com/share/reel/BAL123456/"))
+
+        // Double-escaped Meta JSON unescaping & extraction
+        val escapedIg = """{"data":{"video_url":"https:\/\/scontent.cdninstagram.com\/v\/t50\/clip.mp4?_nc_ht=scontent\u0026oe=6789\u0026oh=abcd"}}"""
+        val extracted = dl.extractAllMp4Urls(escapedIg)
+        assertTrue("Expected extracted IG MP4, got $extracted", extracted.any { it.contains("scontent.cdninstagram.com") && it.contains("&oe=6789&oh=abcd") })
+
+        val fbBlob = """{"playable_url_quality_hd":"https:\/\/video.xx.fbcdn.net\/o1\/v\/t2\/f2\/m69\/hd_video.mp4?efg=1\u0026bytestart=0\u0026byteend=100","browser_native_hd_url":"https:\/\/video.xx.fbcdn.net\/o1\/v\/t2\/f2\/m69\/full_hd.mp4?efg=1\u0026oh=xyz"}"""
+        val fbMp4s = dl.extractAllMp4Urls(fbBlob)
+        assertEquals(1, fbMp4s.size)
+        assertTrue("Should prefer non-fragment MP4 over bytestart chunk", fbMp4s.first().contains("full_hd.mp4"))
+
+        // Escaped percent encoding
+        val unescaped = dl.unescapeMediaUrl("""https:\/\/site.com\/a.mp4?u=https\u00253A\u00252F\u00252Fcdn.example\u0026x=1&amp;y=2""")
+        assertEquals("https://site.com/a.mp4?u=https://cdn.example&x=1&y=2", unescaped)
+
+        // New platform classification & auto-detection
+        assertEquals(com.example.data.MediaPlatform.THREADS, dl.classifyPlatform("https://www.threads.net/@user/post/C12345"))
+        assertTrue(dl.isAutoDetectableMediaUrl("https://www.threads.com/@user/post/C12345"))
+        assertEquals(com.example.data.MediaPlatform.PINTEREST, dl.classifyPlatform("https://pin.it/abc123"))
+        assertEquals("987654321", dl.extractPinterestPinId("https://www.pinterest.com/pin/987654321/"))
+        assertTrue(dl.isAutoDetectableMediaUrl("https://www.dailymotion.com/video/x84sh87"))
+        assertEquals("x84sh87", dl.extractDailymotionVideoId("https://dai.ly/x84sh87"))
+
+        // tikwm relative URL normalization
+        assertEquals("https://www.tikwm.com/video/media/hdplay/123.mp4", dl.normalizeTikWmUrl("/video/media/hdplay/123.mp4"))
+        assertEquals("https://cdn.tiktokcdn.com/vid.mp4", dl.normalizeTikWmUrl("https://cdn.tiktokcdn.com/vid.mp4"))
+
+        // WebView sniffer filter sanity checks
+        val sniffer = com.example.media.DiyaWebVideoSniffer
+        assertTrue(sniffer.isLikelyVideoStreamUrl("https://scontent.cdninstagram.com/v/t50.2886-16/video.mp4?oe=123"))
+        assertTrue(sniffer.isLikelyVideoStreamUrl("https://v1.pinimg.com/videos/mc/720p/ab/cd/ef.mp4"))
+        assertFalse(sniffer.isLikelyVideoStreamUrl("https://static.cdninstagram.com/rsrc.php/v3/ab/bundle.js"))
+        assertFalse(sniffer.isLikelyVideoStreamUrl("https://example.com/playlist.m3u8"))
+        assertFalse(sniffer.isLikelyVideoStreamUrl("https://scontent.cdninstagram.com/v/t50/clip.mp4?mime=audio"))
+        println("AUDIT_ALL_SITE_DOWNLOADER_OK: fb=${fbMp4s.size}")
+    }
+
+    @Test
+    fun webStudioCustomGenerationParsersAndConfig() {
+        val ai = DiyaAiEngine()
+
+        // 1) Delimited plain-text output (multi-file & HTML with JS escapes preserved!)
+        val delimitedHtml = """
+            ===TITLE===
+            IronPulse Gym
+            ===SUMMARY===
+            Aapke liye custom dark neon gym website banayi hai.
+            ===FILE: index.html===
+            <!DOCTYPE html>
+            <html lang="en"><head><title>IronPulse Gym</title></head>
+            <body><h1>IronPulse</h1><script>const msg = "Welcome\nAthlete!"; console.log(msg);</script></body>
+            </html>
+            ===END_FILE===
+        """.trimIndent()
+        val p1 = ai.parseWebProjectOutput(delimitedHtml, com.example.data.WebStack.HTML)
+        assertEquals("IronPulse Gym", p1.title)
+        assertEquals(1, p1.files.size)
+        assertEquals("index.html", p1.files.first().path)
+        assertTrue(p1.files.first().content.contains("""const msg = "Welcome\nAthlete!";"""))
+
+        // 2) Multi-file Node.js delimited output
+        val delimitedNode = """
+            ===TITLE===
+            Cafe API
+            ===SUMMARY===
+            Express backend aur live frontend ready hai.
+            ===FILE: server.js===
+            const express = require('express');
+            const app = express();
+            app.get('/api/menu', (req, res) => res.json([{ name: 'Latte' }]));
+            app.listen(3000);
+            ===END_FILE===
+            ===FILE: public/index.html===
+            <!DOCTYPE html><html><head><title>Cafe API</title></head><body><h1>Menu</h1></body></html>
+            ===END_FILE===
+        """.trimIndent()
+        val p2 = ai.parseWebProjectOutput(delimitedNode, com.example.data.WebStack.NODEJS)
+        assertEquals(2, p2.files.size)
+        assertEquals("server.js", p2.files[0].path)
+        assertEquals("public/index.html", p2.files[1].path)
+
+        // 3) Markdown fenced HTML fallback
+        val fenced = "Here is your custom bakery site:\n```html\n<!DOCTYPE html><html><head><title>Sweet Crumbs</title></head><body><h1>Fresh Bread Every Morning</h1></body></html>\n```"
+        val p3 = ai.parseWebProjectOutput(fenced, com.example.data.WebStack.HTML)
+        assertEquals(1, p3.files.size)
+        assertTrue(p3.files.first().content.contains("Sweet Crumbs"))
+
+        // 4) Rebuild intent detection (natural Hinglish & English new builds vs small edits)
+        assertTrue(ai.wantsFullWebsiteRebuild("ek gym ki website banao"))
+        assertTrue(ai.wantsFullWebsiteRebuild("build a website for my cafe"))
+        assertTrue(ai.wantsFullWebsiteRebuild("naya website banao"))
+        assertFalse(ai.wantsFullWebsiteRebuild("header ka color red kar do"))
+        assertFalse(ai.wantsFullWebsiteRebuild("add a dark mode button"))
+
+        // 5) Model-safe generationConfig (Gemini 4 LOW thinking, Gemini 2.0 8192 cap, Gemma no responseMimeType)
+        val g4 = ai.buildGeminiGenConfig("gemini-4-hydrogen", 16384, jsonMime = false, allowThinkingConfig = true)
+        assertEquals(16384, g4.getInt("maxOutputTokens"))
+        assertEquals("LOW", g4.getJSONObject("thinkingConfig").getString("thinkingLevel"))
+
+        val g20 = ai.buildGeminiGenConfig("gemini-2.0-flash", 16384, jsonMime = true, allowThinkingConfig = true)
+        assertEquals(8192, g20.getInt("maxOutputTokens"))
+        assertEquals("application/json", g20.getString("responseMimeType"))
+
+        val gemma = ai.buildGeminiGenConfig("gemma-3-27b-it", 16384, jsonMime = true, allowThinkingConfig = true)
+        assertEquals(8192, gemma.getInt("maxOutputTokens"))
+        assertFalse(gemma.has("responseMimeType"))
+        assertFalse(gemma.has("thinkingConfig"))
+        println("AUDIT_WEB_STUDIO_FIX_OK")
+    }
+
+    @Test
+    fun stopAndBackReflexAndAbortFlagTest() {
+        val helper = com.example.voice.DiyaWakeSleepHelper
+        val stopOnly = com.example.voice.DiyaWakeSleepHelper.StopCommand.STOP_ONLY
+        val stopAndBack = com.example.voice.DiyaWakeSleepHelper.StopCommand.STOP_AND_BACK
+        val none = com.example.voice.DiyaWakeSleepHelper.StopCommand.NONE
+
+        // Instant STOP triggers across English, Hinglish, and Hindi
+        assertEquals(stopOnly, helper.parseStopOrBackCommand("ruk ja"))
+        assertEquals(stopOnly, helper.parseStopOrBackCommand("रुक जा"))
+        assertEquals(stopOnly, helper.parseStopOrBackCommand("diya ruk ja"))
+        assertEquals(stopOnly, helper.parseStopOrBackCommand("are saala ruk ja"))
+        assertEquals(stopOnly, helper.parseStopOrBackCommand("mat click kar"))
+        assertEquals(stopOnly, helper.parseStopOrBackCommand("mat tip"))
+        assertEquals(stopOnly, helper.parseStopOrBackCommand("stop clicking"))
+        assertEquals(stopOnly, helper.parseStopOrBackCommand("टिपना बंद कर"))
+
+        // Instant STOP + BACK triggers
+        assertEquals(stopAndBack, helper.parseStopOrBackCommand("ruk ja aur back ho"))
+        assertEquals(stopAndBack, helper.parseStopOrBackCommand("रुक जा और वापस जा"))
+        assertEquals(stopAndBack, helper.parseStopOrBackCommand("stop it and go back"))
+        assertEquals(stopAndBack, helper.parseStopOrBackCommand("bas kar peeche jao"))
+
+        // Guarded hardware/media phrases must NOT trigger screen-stop reflex
+        assertEquals(none, helper.parseStopOrBackCommand("gaana band karo"))
+        assertEquals(none, helper.parseStopOrBackCommand("alarm band karo"))
+        assertEquals(none, helper.parseStopOrBackCommand("screen recording stop"))
+        assertEquals(none, helper.parseStopOrBackCommand("torch band kar"))
+        assertEquals(none, helper.parseStopOrBackCommand("call cut kar"))
+
+        // looksLikeAssistantCommand catches stop/back commands
+        assertTrue(helper.looksLikeAssistantCommand("रुक जा"))
+        assertTrue(helper.looksLikeAssistantCommand("mat click kar"))
+        assertTrue(helper.looksLikeAssistantCommand("back ho"))
+
+        // Expanded UI BACK phrases
+        assertEquals(com.example.voice.DiyaWakeSleepHelper.UiNavCommand.GlobalNav("BACK"), helper.parseUiNavigationCommand("back ho"))
+        assertEquals(com.example.voice.DiyaWakeSleepHelper.UiNavCommand.GlobalNav("BACK"), helper.parseUiNavigationCommand("wapas jao"))
+        assertEquals(com.example.voice.DiyaWakeSleepHelper.UiNavCommand.GlobalNav("BACK"), helper.parseUiNavigationCommand("वापस आओ"))
+        assertEquals(com.example.voice.DiyaWakeSleepHelper.UiNavCommand.GlobalNav("BACK"), helper.parseUiNavigationCommand("बैक हो"))
+
+        // Accessibility hard abort flag lifecycle
+        val svcCls = com.example.automation.DiyaAccessibilityService
+        svcCls.cancelPendingAutomationWatchers()
+        assertTrue(svcCls.automationAbortFlag)
+        assertTrue(svcCls.isAutomationAborted())
+        assertFalse(svcCls.hasActiveWatcher())
+        svcCls.clearAutomationAbort()
+        assertFalse(svcCls.automationAbortFlag)
+        assertFalse(svcCls.isAutomationAborted())
+        println("AUDIT_STOP_AND_BACK_REFLEX_OK")
+    }
 }
-
-

@@ -204,6 +204,9 @@ class DiyaViewModel(
     private val _webBuildProgress = MutableStateFlow(WebBuildProgress())
     val webBuildProgress: StateFlow<WebBuildProgress> = _webBuildProgress.asStateFlow()
 
+    private val _webBuildError = MutableStateFlow<String?>(null)
+    val webBuildError: StateFlow<String?> = _webBuildError.asStateFlow()
+
     private val _showWebStudio = MutableStateFlow(false)
     val showWebStudio: StateFlow<Boolean> = _showWebStudio.asStateFlow()
 
@@ -467,8 +470,9 @@ class DiyaViewModel(
             localPrefs.ensureLocalMacrosSeeded()
             localPrefs.ensureDefaultWebProjectSeeded()
             val list = localPrefs.localWebProjectsFlow.first()
-            if (list.isNotEmpty() && _activeWebProject.value == null) {
-                _activeWebProject.value = list.first()
+            val realProject = list.firstOrNull { it.id != "default_omni_ai" }
+            if (realProject != null && _activeWebProject.value == null) {
+                _activeWebProject.value = realProject
             }
         }
         viewModelScope.launch {
@@ -829,6 +833,14 @@ class DiyaViewModel(
                 actionType = "AUTONOMOUS_PHONE_TASK",
                 actionValue = args.optString("goal"),
             )
+            "stop_task" -> DiyaActionPlan(
+                reply = "",
+                actionType = "STOP_TASK",
+            )
+            "go_back" -> DiyaActionPlan(
+                reply = "",
+                actionType = "GO_BACK",
+            )
             "phone_ui_action" -> DiyaActionPlan(
                 reply = "",
                 actionType = "PHONE_UI_ACTION",
@@ -885,7 +897,7 @@ class DiyaViewModel(
             "build_website" -> DiyaActionPlan(
                 reply = "",
                 actionType = "BUILD_WEBSITE",
-                actionTarget = args.optString("stack", "REACT"),
+                actionTarget = args.optString("stack").ifBlank { "HTML" },
                 actionValue = args.optString("prompt").ifBlank { "Modern responsive business website" },
             )
             "ai_create" -> {
@@ -902,7 +914,7 @@ class DiyaViewModel(
                         "settings" -> "OPEN_SETTINGS_TAB"
                         else -> "GENERATE_IMAGE"
                     },
-                    actionTarget = if (kind in listOf("web_studio", "build_website", "website")) "REACT" else "",
+                    actionTarget = if (kind in listOf("web_studio", "build_website", "website")) "HTML" else "",
                     actionValue = promptVal,
                 )
             }
@@ -1129,13 +1141,11 @@ class DiyaViewModel(
 
     fun openWebStudio() {
         _showWebStudio.value = true
+        _webBuildError.value = null
         viewModelScope.launch {
             localPrefs.ensureDefaultWebProjectSeeded()
-            if (_activeWebProject.value == null) {
-                val list = localPrefs.localWebProjectsFlow.first()
-                if (list.isNotEmpty()) {
-                    _activeWebProject.value = list.first()
-                }
+            if (_activeWebProject.value?.id == "default_omni_ai") {
+                _activeWebProject.value = null
             }
         }
     }
@@ -1144,8 +1154,13 @@ class DiyaViewModel(
         _showWebStudio.value = false
     }
 
+    fun clearWebBuildError() {
+        _webBuildError.value = null
+    }
+
     fun selectWebProject(project: WebProject?) {
         _activeWebProject.value = project
+        _webBuildError.value = null
     }
 
     fun deleteWebProject(id: String) {
@@ -1161,13 +1176,16 @@ class DiyaViewModel(
         if (prompt.isBlank() || _isGeneratingWeb.value) return
         _isGeneratingWeb.value = true
         _showWebStudio.value = true
-        val initialEnriched = aiEngine.enrichWebPrompt(prompt, stack, isEdit)
+        _webBuildError.value = null
+        val existingCandidate = if (isEdit) _activeWebProject.value?.takeIf { it.id != "default_omni_ai" } else null
+        val effectiveIsEdit = existingCandidate != null
+        val initialEnriched = aiEngine.enrichWebPrompt(prompt, stack, effectiveIsEdit)
         _webBuildProgress.value = WebBuildProgress(
             active = true,
             percent = 10,
             stageIndex = 0,
             stageTitle = "Internal Prompt Engine",
-            detail = "Analyzing your idea and drafting architecture prompt...",
+            detail = if (effectiveIsEdit) "Planning your targeted edit..." else "Analyzing your idea and designing a custom ${stack.label} site...",
             enrichedPrompt = initialEnriched,
             stackLabel = stack.label,
             isComplete = false,
@@ -1175,7 +1193,7 @@ class DiyaViewModel(
         viewModelScope.launch {
             var tickerJob: Job? = null
             try {
-                val existing = if (isEdit) _activeWebProject.value else null
+                val existing = existingCandidate
                 val codingSubSteps = listOf(
                     "Designing hero layout & responsive grid...",
                     "Writing interactive components & state logic...",
@@ -1233,9 +1251,15 @@ class DiyaViewModel(
                 engineHub.playSfx(R.raw.sfx_turn_ping)
                 speakLine(project.summary)
                 delay(750L)
+            } catch (e: CancellationException) {
+                tickerJob?.cancel()
+                throw e
             } catch (e: Exception) {
                 tickerJob?.cancel()
-                _assistantError.value = "Website Studio error: ${e.localizedMessage}"
+                val errMsg = e.localizedMessage?.ifBlank { null }
+                    ?: "Website generation failed. Check internet/API key and retry."
+                _webBuildError.value = errMsg
+                _assistantError.value = "Website Studio error: $errMsg"
             } finally {
                 tickerJob?.cancel()
                 _isGeneratingWeb.value = false
@@ -1327,7 +1351,7 @@ class DiyaViewModel(
         videoAnalyzeJob?.cancel()
         videoAnalyzeJob = viewModelScope.launch {
             try {
-                val result = DiyaVideoDownloader.analyzeUrl(extracted)
+                val result = DiyaVideoDownloader.analyzeUrl(extracted, appContext)
                 _videoAnalysisResult.value = result
                 _selectedVideoQuality.value = result.options.firstOrNull { it.isHighestRecommended }
                     ?: result.options.firstOrNull()
@@ -2596,11 +2620,17 @@ class DiyaViewModel(
                 (norm.contains("start") || norm.contains("chalu") || norm.contains("shuru") || norm.contains("on") || norm.contains("चालू")) -> {
                 DiyaActionPlan(reply = "Starting screen recording!", actionType = "START_SCREEN_RECORDING", engineUsed = "Diya Instant")
             }
-            norm in setOf("ruko", "chup", "chup raho", "bas karo", "band karo", "stop speaking", "stop", "quiet", "रुको", "चुप", "बंद करो") -> {
+            DiyaWakeSleepHelper.parseStopOrBackCommand(rawText, cfg.assistantName) != DiyaWakeSleepHelper.StopCommand.NONE -> {
+                val stopCmd = DiyaWakeSleepHelper.parseStopOrBackCommand(rawText, cfg.assistantName)
                 stopAutonomousTask()
                 engineHub.stopSpeaking()
                 liveSession.interruptPlayback()
-                DiyaActionPlan(reply = "Okay, stopped. What would you like to do next?", engineUsed = "Diya Instant")
+                if (stopCmd == DiyaWakeSleepHelper.StopCommand.STOP_AND_BACK) {
+                    DiyaAccessibilityService.cancelAllAndGoBack()
+                    DiyaActionPlan(reply = "Ruk gayi aur back kar diya!", engineUsed = "Diya Instant Stop+Back")
+                } else {
+                    DiyaActionPlan(reply = "Ruk gayi! Ab kya karun?", engineUsed = "Diya Instant Stop")
+                }
             }
             DiyaWakeSleepHelper.parseUiNavigationCommand(rawText, cfg.assistantName) != null -> {
                 when (val nav = DiyaWakeSleepHelper.parseUiNavigationCommand(rawText, cfg.assistantName)!!) {
@@ -2981,6 +3011,17 @@ class DiyaViewModel(
                 requestStartScreenRecording()
                 "Permission dialog shown to start screen recording."
             }
+            "STOP_TASK" -> {
+                stopAutonomousTask()
+                engineHub.stopSpeaking()
+                liveSession.interruptPlayback()
+                "Ruk gayi! Saara automation stop kar diya."
+            }
+            "GO_BACK" -> {
+                stopAutonomousTask()
+                val ok = DiyaAccessibilityService.cancelAllAndGoBack()
+                if (ok) "Ruk gayi aur back kar diya!" else "Ruk gayi! (Accessibility back unavailable)"
+            }
             "AUTONOMOUS_PHONE_TASK" -> {
                 val goal = plan.actionValue.ifBlank { plan.actionTarget }
                 triggerAutonomousPhoneTask(goal)
@@ -3136,6 +3177,7 @@ class DiyaViewModel(
     fun triggerAutonomousPhoneTask(goal: String) {
         if (goal.isBlank()) return
         activeAgentJob?.cancel()
+        DiyaAccessibilityService.clearAutomationAbort()
         activeAgentJob = viewModelScope.launch {
             _isAgentRunning.value = true
             _isSending.value = true
@@ -3164,7 +3206,9 @@ class DiyaViewModel(
     ) {
         val deadline = System.currentTimeMillis() + maxWaitMs
         while (System.currentTimeMillis() < deadline) {
+            if (DiyaAccessibilityService.isAutomationAborted()) return
             delay(120L)
+            if (DiyaAccessibilityService.isAutomationAborted()) return
             val nowTree = svc.readScreenTreeStructured()
             if (nowTree != previousSnapshot) return
         }
@@ -3173,12 +3217,16 @@ class DiyaViewModel(
     suspend fun runAutonomousPhoneTask(goal: String): String {
         val svc = DiyaAccessibilityService.instance
             ?: return "Enable Diya Accessibility Service in Settings for autonomous phone control."
+        DiyaAccessibilityService.clearAutomationAbort()
         val cfg = config.value
         val goalLower = goal.lowercase()
         val isCallGoal = "call" in goalLower || "कॉल" in goalLower || "phone" in goalLower || "फोन" in goalLower
         val stepHistory = mutableListOf<String>()
         var consecutiveTapFails = 0
         var consecutiveAiFails = 0
+        var lastActionSignature = ""
+        var repeatedActionCount = 0
+        val maxSteps = 25
         com.example.automation.DiyaGlowOverlayManager.setPinnedTask(true)
         com.example.automation.DiyaGlowOverlayManager.show(
             mode = com.example.automation.DiyaGlowMode.WORKING,
@@ -3187,19 +3235,25 @@ class DiyaViewModel(
         )
 
         try {
-        for (stepIdx in 0 until 45) {
+        for (stepIdx in 0 until maxSteps) {
             currentCoroutineContext().ensureActive()
+            if (DiyaAccessibilityService.isAutomationAborted()) {
+                return "Ruk gayi! Automation stopped."
+            }
             if (isCallGoal && com.example.automation.DiyaCallManager.callState.value.phase == com.example.automation.CallPhase.OFFHOOK) {
                 return "Call connected!"
             }
 
             // Ultra-fast (<150ms) deterministic click pass BEFORE slow cloud AI!
             val fastHit = svc.tryFastDeterministicStep(goal)
+            if (DiyaAccessibilityService.isAutomationAborted()) {
+                return "Ruk gayi! Automation stopped."
+            }
             if (fastHit != null) {
                 consecutiveTapFails = 0
                 consecutiveAiFails = 0
                 stepHistory += fastHit
-                _statusBanner.value = "Step ${stepIdx + 1}/45: $fastHit"
+                _statusBanner.value = "Step ${stepIdx + 1}/$maxSteps: $fastHit"
                 _lastActionNote.value = "Working • Step ${stepIdx + 1}: $fastHit"
                 com.example.automation.DiyaGlowOverlayManager.updateStatus(
                     com.example.automation.DiyaGlowMode.WORKING,
@@ -3223,13 +3277,31 @@ class DiyaViewModel(
             val text = decision.optString("text", "")
             val submit = decision.optBoolean("submit", false)
             val reason = decision.optString("reason", tool)
-            _statusBanner.value = "Step ${stepIdx + 1}/45: $reason"
+            if (DiyaAccessibilityService.isAutomationAborted()) {
+                return "Ruk gayi! Automation stopped."
+            }
+            val actionSig = "${tree.hashCode()}|$tool|${target.lowercase()}"
+            if (tool !in setOf("done", "wait", "fail")) {
+                if (actionSig == lastActionSignature) {
+                    repeatedActionCount++
+                    if (repeatedActionCount >= 3) {
+                        return "Screen stuck lag raha tha — ruk gayi taaki galat click na ho."
+                    }
+                } else {
+                    lastActionSignature = actionSig
+                    repeatedActionCount = 1
+                }
+            }
+            _statusBanner.value = "Step ${stepIdx + 1}/$maxSteps: $reason"
             _lastActionNote.value = "Working • Step ${stepIdx + 1}: $reason"
             com.example.automation.DiyaGlowOverlayManager.updateStatus(
                 com.example.automation.DiyaGlowMode.WORKING,
                 "Step ${stepIdx + 1}: $reason",
             )
 
+            if (DiyaAccessibilityService.isAutomationAborted()) {
+                return "Ruk gayi! Automation stopped."
+            }
             when (tool) {
                 "open_app" -> {
                     consecutiveTapFails = 0
@@ -3343,23 +3415,22 @@ class DiyaViewModel(
                     }
                 }
                 "fail" -> {
-                    // Never quit early on transient snags — keep retrying with vision/scroll up to 8 times!
                     consecutiveAiFails++
                     consecutiveTapFails++
                     stepHistory += "Retry $consecutiveAiFails after snag: $reason"
-                    if (consecutiveAiFails == 2 || consecutiveAiFails == 4) {
+                    if (consecutiveAiFails == 2 && !DiyaAccessibilityService.isAutomationAborted()) {
                         svc.scrollForward()
                     }
-                    if (consecutiveAiFails >= 8) {
-                        return reason.ifBlank { "Could not find target button after 8 attempts — please check the screen." }
+                    if (consecutiveAiFails >= 4) {
+                        return reason.ifBlank { "Target button nahi mila — ruk gayi, please screen check karo." }
                     }
-                    delay(450L)
+                    delay(400L)
                 }
                 else -> {
                     consecutiveAiFails++
                     stepHistory += "Unknown step: $tool"
-                    if (consecutiveAiFails >= 8) {
-                        return reason.ifBlank { "Could not understand the next step." }
+                    if (consecutiveAiFails >= 4) {
+                        return reason.ifBlank { "Agla step clear nahi tha — ruk gayi." }
                     }
                     delay(350L)
                 }

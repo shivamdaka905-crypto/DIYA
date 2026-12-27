@@ -89,9 +89,9 @@ class DiyaAiEngine {
         .build()
 
     private val studioHttp = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(50, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
         .build()
 
     private val ttsHttp = OkHttpClient.Builder()
@@ -162,6 +162,8 @@ class DiyaAiEngine {
                     "START_SCREEN_RECORDING",
                     "STOP_SCREEN_RECORDING",
                     "AUTONOMOUS_PHONE_TASK",
+                    "STOP_TASK",
+                    "GO_BACK",
                     "PHONE_UI_ACTION",
                     "CHATGPT_IMAGE",
                     "CHATGPT_ASK",
@@ -266,15 +268,22 @@ class DiyaAiEngine {
 
     private val primaryStudioModel: GenerativeModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-3.5-flash-lite",
-            generationConfig = studioTextConfig(ThinkingLevel.MINIMAL),
+            modelName = "gemini-4-hydrogen",
+            generationConfig = studioTextConfig(ThinkingLevel.LOW),
         )
     }
 
     private val fallbackStudioModel: GenerativeModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-4-hydrogen",
+            modelName = "gemini-3.8-flash",
             generationConfig = studioTextConfig(ThinkingLevel.LOW),
+        )
+    }
+
+    private val tertiaryStudioModel: GenerativeModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.5-flash-lite",
+            generationConfig = studioTextConfig(ThinkingLevel.MINIMAL),
         )
     }
 
@@ -1638,12 +1647,13 @@ CRITICAL TRANSCRIPTION RULE:
 - If user asks to send a WhatsApp VOICE MESSAGE / VOICE NOTE / AUDIO MESSAGE ("voice message", "voice note", "voice msg", "audio message", "bol ke bhej", "bolkar bhej", "awaz me bhej", "awaaz mein", "वॉइस मैसेज", "वॉइस नोट", "ऑडियो मैसेज", "आवाज में भेज", "आवाज़ में भेज", "बोल के भेज", "बोलकर भेज"), ALWAYS set actionType="WHATSAPP_SEND_VOICE_NOTE" (NEVER WHATSAPP_SEND_MESSAGE!), actionTarget=ONLY the exact contact name/number, actionValue=ONLY the exact COMPLETE spoken message text (never truncate or drop words!).
 - If user asks to send a WhatsApp TEXT message (without asking for voice/audio/bol ke), set actionType="WHATSAPP_SEND_MESSAGE", actionTarget=contact name/number ONLY, actionValue=clean message body ONLY.
 - NEVER say "I can't", "main nahi kar sakti", "mujhse nahi hoga", "mere paas access nahi", or "I don't have permission"! You have FULL Android Accessibility, Notification, Telecom, WhatsApp/WhatsApp Business, Email, Browser, and multi-app control. If no single shortcut fits, ALWAYS set actionType="AUTONOMOUS_PHONE_TASK" with a clear step-by-step actionValue goal and keep "reply" super short (2-5 words, e.g. "Abhi kar rahi hoon!").
+- If user tells you to STOP clicking/acting/doing a task ("ruk ja", "रुक जा", "stop", "band kar", "bas kar", "mat click kar", "mat tip", "abort", "cancel"): IMMEDIATELY set actionType="STOP_TASK" (or "GO_BACK" if they also asked to go back/peeche/wapas).
 - If user asks you to go away, rest, sleep, stop listening, or turn yourself off ("hey diya tum abhi jao", "band ho jao", "so jao", "go to sleep"), set actionType="GO_TO_SLEEP" with a warm short goodbye reply.
 - If user asks to wake up / turn on ("hey diya chalu ho jao", "wake up diya"), set actionType="WAKE_UP".
 - If user explicitly wants to reply to the latest incoming message/notification, set actionType="REPLY_NOTIFICATION", actionTarget=sender name (or empty for latest), actionValue=reply text.
 If the audio is empty noise or unintelligible silence, respond with {"transcript":"","reply":"","actionType":"NONE"}.
 Otherwise respond ONLY with valid JSON:
-{"transcript":"exact verbatim words user spoke in the exact spoken language","reply":"reply in the exact same spoken language","actionType":"NONE|GO_TO_SLEEP|WAKE_UP|ANSWER_CALL|END_CALL|CALL_SPEAKER_ON|CALL_SPEAKER_OFF|CALL_MUTE|CALL_UNMUTE|ENABLE_AUTO_ANSWER|DISABLE_AUTO_ANSWER|REPLY_NOTIFICATION|WHATSAPP_SEND_VOICE_NOTE|WHATSAPP_SEND_MESSAGE|WHATSAPP_CALL|WHATSAPP_READ_MESSAGES|PLAY_MUSIC|TORCH_ON|TORCH_OFF|OPEN_APP|SEARCH_YOUTUBE|OPEN_URL|BROWSE_AND_READ|SET_TIMER|SET_ALARM|START_STOPWATCH|STOP_STOPWATCH|RESET_STOPWATCH|LAP_STOPWATCH|VOLUME_UP|VOLUME_DOWN|VOLUME_MUTE|VOLUME_MAX|SET_RINGER_MODE|OPEN_CAMERA|OPEN_CALCULATOR|OPEN_CALENDAR|OPEN_WIFI_SETTINGS|OPEN_BLUETOOTH_SETTINGS|OPEN_DISPLAY_SETTINGS|OPEN_SOUND_SETTINGS|OPEN_BATTERY_SETTINGS|OPEN_LOCATION_SETTINGS|OPEN_HOTSPOT_SETTINGS|OPEN_AIRPLANE_SETTINGS|NAVIGATE_MAPS|SEND_EMAIL|COPY_CLIPBOARD|DIAL_NUMBER|SEND_SMS|SAVE_MEMORY|ADD_REMINDER|ADD_RULE|RUN_MACRO|READ_SCREEN|READ_NOTIFICATIONS|TAKE_SCREENSHOT|START_SCREEN_RECORDING|STOP_SCREEN_RECORDING|AUTONOMOUS_PHONE_TASK|PHONE_UI_ACTION|CHATGPT_IMAGE|CHATGPT_ASK|GENERATE_IMAGE|SET_WAKEUP_ROUTINE|RUN_WAKEUP_ANALYSIS|BUILD_WEBSITE|EDIT_WEBSITE|MARKETING_GENERATE|OPEN_WEB_STUDIO|OPEN_MARKETING_STUDIO|OPEN_CHAT_TAB|OPEN_MEMORY_TAB|OPEN_SETTINGS_TAB","actionTarget":"","actionValue":"","memoryTitle":"","memoryContent":"","reminderTitle":"","reminderMinutes":0,"ruleText":""}
+{"transcript":"exact verbatim words user spoke in the exact spoken language","reply":"reply in the exact same spoken language","actionType":"NONE|STOP_TASK|GO_BACK|GO_TO_SLEEP|WAKE_UP|ANSWER_CALL|END_CALL|CALL_SPEAKER_ON|CALL_SPEAKER_OFF|CALL_MUTE|CALL_UNMUTE|ENABLE_AUTO_ANSWER|DISABLE_AUTO_ANSWER|REPLY_NOTIFICATION|WHATSAPP_SEND_VOICE_NOTE|WHATSAPP_SEND_MESSAGE|WHATSAPP_CALL|WHATSAPP_READ_MESSAGES|PLAY_MUSIC|TORCH_ON|TORCH_OFF|OPEN_APP|SEARCH_YOUTUBE|OPEN_URL|BROWSE_AND_READ|SET_TIMER|SET_ALARM|START_STOPWATCH|STOP_STOPWATCH|RESET_STOPWATCH|LAP_STOPWATCH|VOLUME_UP|VOLUME_DOWN|VOLUME_MUTE|VOLUME_MAX|SET_RINGER_MODE|OPEN_CAMERA|OPEN_CALCULATOR|OPEN_CALENDAR|OPEN_WIFI_SETTINGS|OPEN_BLUETOOTH_SETTINGS|OPEN_DISPLAY_SETTINGS|OPEN_SOUND_SETTINGS|OPEN_BATTERY_SETTINGS|OPEN_LOCATION_SETTINGS|OPEN_HOTSPOT_SETTINGS|OPEN_AIRPLANE_SETTINGS|NAVIGATE_MAPS|SEND_EMAIL|COPY_CLIPBOARD|DIAL_NUMBER|SEND_SMS|SAVE_MEMORY|ADD_REMINDER|ADD_RULE|RUN_MACRO|READ_SCREEN|READ_NOTIFICATIONS|TAKE_SCREENSHOT|START_SCREEN_RECORDING|STOP_SCREEN_RECORDING|AUTONOMOUS_PHONE_TASK|PHONE_UI_ACTION|CHATGPT_IMAGE|CHATGPT_ASK|GENERATE_IMAGE|SET_WAKEUP_ROUTINE|RUN_WAKEUP_ANALYSIS|BUILD_WEBSITE|EDIT_WEBSITE|MARKETING_GENERATE|OPEN_WEB_STUDIO|OPEN_MARKETING_STUDIO|OPEN_CHAT_TAB|OPEN_MEMORY_TAB|OPEN_SETTINGS_TAB","actionTarget":"","actionValue":"","memoryTitle":"","memoryContent":"","reminderTitle":"","reminderMinutes":0,"ruleText":""}
         """.trimIndent()
 
         val directKey = sanitizeApiKey(config.geminiApiKey)
@@ -2212,17 +2222,21 @@ If the requested target is genuinely NOT visible anywhere on the screenshot, ret
         null
     }
 
-    private fun buildGeminiGenConfig(
+    internal fun buildGeminiGenConfig(
         modelId: String,
         maxTokens: Int,
         jsonMime: Boolean,
         allowThinkingConfig: Boolean,
     ): JSONObject = JSONObject().apply {
         val isGemma = modelId.startsWith("gemma", ignoreCase = true)
+        val isLegacy20 = modelId.startsWith("gemini-2.0", ignoreCase = true)
+        val safeMaxTokens = if (isGemma || isLegacy20) maxTokens.coerceAtMost(8192) else maxTokens
         if (jsonMime && !isGemma) put("responseMimeType", "application/json")
-        put("maxOutputTokens", maxTokens)
+        put("maxOutputTokens", safeMaxTokens)
         if (allowThinkingConfig && !isGemma) {
             when {
+                modelId.startsWith("gemini-4", ignoreCase = true) ->
+                    put("thinkingConfig", JSONObject().put("thinkingLevel", "LOW"))
                 modelId.startsWith("gemini-2.5") || modelId.contains("flash-latest") || modelId.contains("flash-lite-latest") ->
                     put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
                 modelId.startsWith("gemini-3") ->
@@ -2844,7 +2858,7 @@ Valid JSON ONLY (put "reply" first, no markdown):
                         .put("role", "system")
                         .put(
                             "content",
-                            "$systemContext\n\nReturn ONLY valid JSON matching: {\"reply\":\"...\",\"actionType\":\"NONE|WHATSAPP_SEND_VOICE_NOTE|WHATSAPP_SEND_MESSAGE|WHATSAPP_CALL|WHATSAPP_READ_MESSAGES|PLAY_MUSIC|TORCH_ON|TORCH_OFF|OPEN_APP|SEARCH_YOUTUBE|OPEN_URL|BROWSE_AND_READ|SET_TIMER|SET_ALARM|START_STOPWATCH|STOP_STOPWATCH|RESET_STOPWATCH|LAP_STOPWATCH|VOLUME_UP|VOLUME_DOWN|VOLUME_MUTE|VOLUME_MAX|SET_RINGER_MODE|OPEN_CAMERA|OPEN_CALCULATOR|OPEN_CALENDAR|OPEN_WIFI_SETTINGS|OPEN_BLUETOOTH_SETTINGS|OPEN_DISPLAY_SETTINGS|OPEN_SOUND_SETTINGS|OPEN_BATTERY_SETTINGS|OPEN_LOCATION_SETTINGS|OPEN_HOTSPOT_SETTINGS|OPEN_AIRPLANE_SETTINGS|NAVIGATE_MAPS|SEND_EMAIL|COPY_CLIPBOARD|DIAL_NUMBER|SEND_SMS|SAVE_MEMORY|ADD_REMINDER|ADD_RULE|RUN_MACRO|READ_SCREEN|READ_NOTIFICATIONS|TAKE_SCREENSHOT|START_SCREEN_RECORDING|STOP_SCREEN_RECORDING|AUTONOMOUS_PHONE_TASK|PHONE_UI_ACTION|CHATGPT_IMAGE|CHATGPT_ASK|GENERATE_IMAGE|SET_WAKEUP_ROUTINE|RUN_WAKEUP_ANALYSIS|BUILD_WEBSITE|EDIT_WEBSITE|MARKETING_GENERATE|OPEN_WEB_STUDIO|OPEN_MARKETING_STUDIO|OPEN_CHAT_TAB|OPEN_MEMORY_TAB|OPEN_SETTINGS_TAB\",\"actionTarget\":\"\",\"actionValue\":\"\",\"memoryTitle\":\"\",\"memoryContent\":\"\",\"reminderTitle\":\"\",\"reminderMinutes\":0,\"ruleText\":\"\"}",
+                            "$systemContext\n\nReturn ONLY valid JSON matching: {\"reply\":\"...\",\"actionType\":\"NONE|STOP_TASK|GO_BACK|WHATSAPP_SEND_VOICE_NOTE|WHATSAPP_SEND_MESSAGE|WHATSAPP_CALL|WHATSAPP_READ_MESSAGES|PLAY_MUSIC|TORCH_ON|TORCH_OFF|OPEN_APP|SEARCH_YOUTUBE|OPEN_URL|BROWSE_AND_READ|SET_TIMER|SET_ALARM|START_STOPWATCH|STOP_STOPWATCH|RESET_STOPWATCH|LAP_STOPWATCH|VOLUME_UP|VOLUME_DOWN|VOLUME_MUTE|VOLUME_MAX|SET_RINGER_MODE|OPEN_CAMERA|OPEN_CALCULATOR|OPEN_CALENDAR|OPEN_WIFI_SETTINGS|OPEN_BLUETOOTH_SETTINGS|OPEN_DISPLAY_SETTINGS|OPEN_SOUND_SETTINGS|OPEN_BATTERY_SETTINGS|OPEN_LOCATION_SETTINGS|OPEN_HOTSPOT_SETTINGS|OPEN_AIRPLANE_SETTINGS|NAVIGATE_MAPS|SEND_EMAIL|COPY_CLIPBOARD|DIAL_NUMBER|SEND_SMS|SAVE_MEMORY|ADD_REMINDER|ADD_RULE|RUN_MACRO|READ_SCREEN|READ_NOTIFICATIONS|TAKE_SCREENSHOT|START_SCREEN_RECORDING|STOP_SCREEN_RECORDING|AUTONOMOUS_PHONE_TASK|PHONE_UI_ACTION|CHATGPT_IMAGE|CHATGPT_ASK|GENERATE_IMAGE|SET_WAKEUP_ROUTINE|RUN_WAKEUP_ANALYSIS|BUILD_WEBSITE|EDIT_WEBSITE|MARKETING_GENERATE|OPEN_WEB_STUDIO|OPEN_MARKETING_STUDIO|OPEN_CHAT_TAB|OPEN_MEMORY_TAB|OPEN_SETTINGS_TAB\",\"actionTarget\":\"\",\"actionValue\":\"\",\"memoryTitle\":\"\",\"memoryContent\":\"\",\"reminderTitle\":\"\",\"reminderMinutes\":0,\"ruleText\":\"\"}",
                         ),
                 )
                 recentMessages.takeLast(16).forEach { msg ->
@@ -2989,9 +3003,10 @@ Actions:
 - NAVIGATE_MAPS (actionTarget=place) | SEND_EMAIL (actionTarget=email, actionValue="Subj|Body") | COPY_CLIPBOARD | SEND_SMS (actionTarget=contact, actionValue=smsText)
 - SAVE_MEMORY (memoryTitle, memoryContent) | ADD_REMINDER (reminderTitle, reminderMinutes or actionTarget="HH:mm") | ADD_RULE (ruleText) | RUN_MACRO (actionTarget, actionValue)
 - READ_SCREEN / READ_NOTIFICATIONS | TAKE_SCREENSHOT (actionTarget="analyze"|"save") | START_SCREEN_RECORDING / STOP_SCREEN_RECORDING
+- STOP_TASK (IMMEDIATELY halt all clicking/automation on "ruk ja", "stop", "mat click kar", "band kar") | GO_BACK (halt automation AND press Android Back button on "ruk ja aur back ho", "wapas jao")
 - AUTONOMOUS_PHONE_TASK (actionValue=goal) | PHONE_UI_ACTION (actionTarget=tap|type|scroll_down|scroll_up|back|home, actionValue=text)
 - CHATGPT_IMAGE / GENERATE_IMAGE (actionValue=prompt) | CHATGPT_ASK (actionValue=question) | SET_WAKEUP_ROUTINE (actionTarget="HH:mm", actionValue=prompt) | RUN_WAKEUP_ANALYSIS
-- BUILD_WEBSITE (actionTarget=HTML|REACT|NODEJS, actionValue=prompt) | EDIT_WEBSITE | MARKETING_GENERATE (actionTarget=type, actionValue=topic)
+- BUILD_WEBSITE (actionTarget=HTML|REACT|NODEJS, actionValue=prompt — build jaw-dropping, interactive, downloadable websites) | EDIT_WEBSITE | MARKETING_GENERATE (actionTarget=type, actionValue=topic)
 - OPEN_WEB_STUDIO / OPEN_MARKETING_STUDIO / OPEN_CHAT_TAB / OPEN_MEMORY_TAB / OPEN_SETTINGS_TAB
 - GO_TO_SLEEP (when user tells you to go away, rest, sleep, stop listening, or dismiss yourself) | WAKE_UP (when user tells you to wake up or turn back on)
 - REPLY_NOTIFICATION (actionTarget=sender name or empty for latest incoming message, actionValue=exact reply message text)
@@ -3005,24 +3020,38 @@ Full Recent Chat History: $historyLines
         prompt: String,
         jsonMode: Boolean,
         config: LocalAppConfig,
+        throwOnFailure: Boolean = false,
     ): String = withContext(Dispatchers.IO) {
         val provider = AiProviderPreset.safeFrom(config.aiProvider)
+        val errors = mutableListOf<String>()
 
         val directStudioKey = sanitizeApiKey(config.geminiApiKey)
         if (provider == AiProviderPreset.GEMINI_DIRECT && directStudioKey.isNotBlank()) {
             val apiKey = directStudioKey
             val (discovered, _) = ensureModelsForKey(apiKey)
-            for (modelId in (discovered + DEFAULT_CHAT_MODELS).distinct().take(4)) {
+            val studioCandidates = (STUDIO_CODING_MODELS.filter { discovered.isEmpty() || it in discovered } +
+                discovered.filterNot { it.startsWith("gemma-3-4b", true) || it.startsWith("gemma-3-1b", true) } +
+                STUDIO_CODING_MODELS +
+                DEFAULT_CHAT_MODELS)
+                .distinct()
+                .take(5)
+            for (modelId in studioCandidates) {
                 val payload = JSONObject().apply {
                     put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
                     put("generationConfig", buildGeminiGenConfig(modelId, 16384, jsonMime = jsonMode, allowThinkingConfig = true))
                 }
                 val url = "https://generativelanguage.googleapis.com/v1beta/models/$modelId:generateContent?key=$apiKey"
                 val req = Request.Builder().url(url).post(payload.toString().toRequestBody(JSON_MEDIA_TYPE)).build()
-                val text = runCatching {
+                val attempt = runCatching {
                     studioHttp.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) return@use ""
-                        val parts = JSONObject(resp.body?.string().orEmpty())
+                        val bodyStr = resp.body?.string().orEmpty()
+                        if (!resp.isSuccessful) {
+                            val errMsg = runCatching {
+                                JSONObject(bodyStr).optJSONObject("error")?.optString("message").orEmpty()
+                            }.getOrDefault("").ifBlank { "HTTP ${resp.code}" }
+                            throw IllegalStateException("$modelId: $errMsg")
+                        }
+                        val parts = JSONObject(bodyStr)
                             .optJSONArray("candidates")?.optJSONObject(0)
                             ?.optJSONObject("content")?.optJSONArray("parts")
                         if (parts == null) {
@@ -3038,8 +3067,10 @@ Full Recent Chat History: $historyLines
                             }
                         }
                     }
-                }.getOrDefault("")
+                }
+                val text = attempt.getOrDefault("")
                 if (text.isNotBlank()) return@withContext text
+                attempt.exceptionOrNull()?.message?.let { errors.add(it.take(120)) }
             }
         }
 
@@ -3055,29 +3086,51 @@ Full Recent Chat History: $historyLines
             val path = if (rawPath.isEmpty() || rawPath.startsWith("/")) rawPath else "/$rawPath"
             val reqJson = JSONObject().apply {
                 put("model", config.customServerModel.ifBlank { "gpt-4o-mini" })
+                put("max_tokens", 8192)
                 put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
             }
             val reqBuilder = Request.Builder().url("$cleanBase$path").post(reqJson.toString().toRequestBody(JSON_MEDIA_TYPE))
             if (config.customServerApiKey.isNotBlank()) {
                 reqBuilder.addHeader("Authorization", "Bearer ${config.customServerApiKey.trim()}")
             }
-            val text = runCatching {
-                okHttp.newCall(reqBuilder.build()).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use ""
-                    val obj = JSONObject(resp.body?.string().orEmpty())
+            val attempt = runCatching {
+                studioHttp.newCall(reqBuilder.build()).execute().use { resp ->
+                    val bodyStr = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        throw IllegalStateException("Custom server HTTP ${resp.code}")
+                    }
+                    val obj = JSONObject(bodyStr)
                     obj.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
                         .ifBlank { obj.optString("reply") }
                 }
-            }.getOrDefault("")
+            }
+            val text = attempt.getOrDefault("")
             if (text.isNotBlank()) return@withContext text
+            attempt.exceptionOrNull()?.message?.let { errors.add(it.take(120)) }
         }
 
-        // Built-in Firebase AI Cloud fallback (dedicated high-output studio models)
-        runCatching {
-            runWithFallback(primaryStudioModel, fallbackStudioModel) { model, _ ->
-                (model.generateContent(prompt).text ?: "") to "Cloud"
+        // Built-in Firebase AI Cloud fallback (dedicated high-output coding models + generous 75s timeout)
+        val cloudAttempt = runCatching {
+            runWithFallback(
+                primary = primaryStudioModel,
+                fallback = fallbackStudioModel,
+                tertiary = tertiaryStudioModel,
+                totalTimeoutMs = STUDIO_TIMEOUT_MS,
+                staggerMs = 3_500L,
+            ) { model, label ->
+                (model.generateContent(prompt).text ?: "") to label
             }.first
-        }.getOrDefault("")
+        }
+        val cloudText = cloudAttempt.getOrDefault("")
+        if (cloudText.isNotBlank()) return@withContext cloudText
+        cloudAttempt.exceptionOrNull()?.message?.let { errors.add("Cloud: ${it.take(140)}") }
+
+        if (throwOnFailure) {
+            val detail = errors.lastOrNull()?.ifBlank { null }
+                ?: "No response from AI server."
+            throw IllegalStateException("AI website generation failed ($detail). Check internet or API key in Settings and retry.")
+        }
+        ""
     }
 
     fun enrichWebPrompt(rawPrompt: String, stack: WebStack, isEdit: Boolean): String {
@@ -3085,18 +3138,22 @@ Full Recent Chat History: $historyLines
         return if (isEdit) {
             "Surgical incremental edit on active ${stack.label} project: $clean — keep ALL untouched sections, layout, palette, data, and JS logic 100% intact."
         } else {
-            "Production agency-grade ${stack.label} build for '$clean': refined editorial typography, cohesive color system, smooth 60fps CSS transitions, responsive mobile-first layout, working interactive state, clean modern cards, and complete real content."
+            "Production agency-grade ${stack.label} build for '$clean': refined editorial typography, cohesive color system tailored to the topic, smooth 60fps CSS transitions, responsive mobile-first layout, working interactive state, clean modern cards, and complete real content."
         }
     }
 
-    private fun wantsFullWebsiteRebuild(prompt: String): Boolean {
+    internal fun wantsFullWebsiteRebuild(prompt: String): Boolean {
         val lower = prompt.lowercase()
-        val triggers = listOf(
+        val rebuildTriggers = listOf(
             "pura naya", "poora naya", "bilkul naya", "from scratch", "scratch se",
             "rebuild", "start over", "delete all", "replace entire", "complete redesign",
-            "naya website banao", "dobara banao", "phir se banao",
+            "naya website", "nayi website", "new website", "new site", "fresh website",
+            "naya banao", "dobara banao", "phir se banao", "alag website", "dusra website",
+            "make a website", "build a website", "create a website", "design a website",
+            "website banao", "website bana do", "website bana de", "वेबसाइट बनाओ", "वेबसाइट बना दो",
+            "ek website", "ek site", "landing page banao", "portfolio banao", "store banao",
         )
-        return triggers.any { it in lower }
+        return rebuildTriggers.any { it in lower }
     }
 
     private fun applySurgicalPatches(
@@ -3164,6 +3221,115 @@ Full Recent Chat History: $historyLines
         return finalList to appliedCount
     }
 
+    internal data class ParsedWebOutput(
+        val title: String,
+        val summary: String,
+        val files: List<WebFileItem>,
+        val rawPreview: String = "",
+    )
+
+    internal fun parseWebProjectOutput(raw: String, stack: WebStack): ParsedWebOutput {
+        val files = mutableListOf<WebFileItem>()
+        var title = ""
+        var summary = ""
+        var rawPreview = ""
+
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return ParsedWebOutput(title, summary, files, rawPreview)
+
+        // 1) Delimited plain-text format (zero JSON escaping failures!)
+        val titleMatch = Regex("""===TITLE===\s*\r?\n([^\r\n=]+)""").find(trimmed)
+        if (titleMatch != null) title = titleMatch.groupValues[1].trim()
+
+        val summaryMatch = Regex("""===SUMMARY===\s*\r?\n([^\r\n=]+)""").find(trimmed)
+        if (summaryMatch != null) summary = summaryMatch.groupValues[1].trim()
+
+        val fileBlockRegex = Regex("""===FILE:\s*([^=\r\n]+?)\s*===\s*\r?\n([\s\S]*?)\r?\n===END_FILE===""")
+        fileBlockRegex.findAll(trimmed).forEach { m ->
+            val path = m.groupValues[1].trim()
+            val content = m.groupValues[2].trim()
+            if (path.isNotBlank() && content.isNotBlank()) {
+                files += WebFileItem(path, content)
+            }
+        }
+        // Handle slightly truncated final ===FILE: ... block if closing marker was cut off but HTML/code is complete
+        if (files.isEmpty()) {
+            val openMatch = Regex("""===FILE:\s*([^=\r\n]+?)\s*===\s*\r?\n([\s\S]+)""").find(trimmed)
+            if (openMatch != null) {
+                val path = openMatch.groupValues[1].trim()
+                val content = openMatch.groupValues[2].substringBefore("===END_FILE===").trim()
+                if (path.isNotBlank() && content.length > 80) {
+                    files += WebFileItem(path, content)
+                }
+            }
+        }
+
+        // 2) JSON format fallback
+        if (files.isEmpty()) {
+            val cleaned = extractJsonObject(trimmed)
+            val obj = runCatching { JSONObject(cleaned) }.getOrNull()
+            if (obj != null) {
+                if (title.isBlank()) title = obj.optString("title").trim()
+                if (summary.isBlank()) summary = obj.optString("summary").trim()
+                rawPreview = obj.optString("previewHtml")
+                val filesArr = obj.optJSONArray("files")
+                if (filesArr != null) {
+                    for (i in 0 until filesArr.length()) {
+                        val fo = filesArr.optJSONObject(i) ?: continue
+                        val p = fo.optString("path").trim()
+                        val c = fo.optString("content")
+                        if (p.isNotBlank() && c.isNotBlank()) {
+                            files += WebFileItem(p, c)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3) Markdown fenced code block fallback (```html / ```jsx / ```js)
+        if (files.isEmpty()) {
+            val fenceRegex = Regex("""```(html|htm|jsx|tsx|javascript|js|json)?\s*\r?\n([\s\S]*?)```""", RegexOption.IGNORE_CASE)
+            fenceRegex.findAll(trimmed).forEach { m ->
+                val lang = m.groupValues[1].lowercase()
+                val code = m.groupValues[2].trim()
+                if (code.length < 60) return@forEach
+                when {
+                    lang == "html" || lang == "htm" || code.contains("<!DOCTYPE html", true) || code.contains("<html", true) -> {
+                        files += WebFileItem("index.html", code)
+                    }
+                    lang == "jsx" || lang == "tsx" || (stack == WebStack.REACT && code.contains("function App", false)) -> {
+                        files += WebFileItem("App.jsx", code)
+                    }
+                    lang == "js" || lang == "javascript" -> {
+                        val path = if (stack == WebStack.NODEJS) "server.js" else "App.jsx"
+                        files += WebFileItem(path, code)
+                    }
+                }
+            }
+        }
+
+        // 4) Direct raw HTML document fallback (without corrupting JS escape sequences)
+        if (files.isEmpty()) {
+            extractRawHtmlDocument(trimmed)?.let { htmlDoc ->
+                files += WebFileItem("index.html", htmlDoc)
+                if (title.isBlank()) {
+                    Regex("""<title[^>]*>([^<]+)</title>""", RegexOption.IGNORE_CASE)
+                        .find(htmlDoc)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }?.let { title = it }
+                }
+            }
+        }
+
+        // 5) Direct raw React component fallback
+        if (files.isEmpty() && stack == WebStack.REACT &&
+            (trimmed.contains("function App(") || trimmed.contains("const App =")) &&
+            trimmed.contains("return")
+        ) {
+            files += WebFileItem("App.jsx", trimmed)
+        }
+
+        return ParsedWebOutput(title = title, summary = summary, files = files, rawPreview = rawPreview)
+    }
+
     suspend fun generateOrEditWebProject(
         prompt: String,
         stack: WebStack,
@@ -3174,27 +3340,26 @@ Full Recent Chat History: $historyLines
         val effectivePrompt = prompt.trim().ifBlank {
             "A polished, agency-grade modern web app with crisp typography, responsive layout, smooth interactions, pricing/showcase cards, and working contact form."
         }
-        val isSurgicalEdit = existingProject != null &&
-            existingProject.files.isNotEmpty() &&
-            !wantsFullWebsiteRebuild(effectivePrompt)
+        val realExistingProject = existingProject?.takeIf { it.id != "default_omni_ai" && it.files.isNotEmpty() }
+        val isSurgicalEdit = realExistingProject != null && !wantsFullWebsiteRebuild(effectivePrompt)
         val enriched = enrichWebPrompt(effectivePrompt, stack, isSurgicalEdit)
         onProgress(
             0,
             14,
             if (isSurgicalEdit) "Scanning Existing Code" else "Planning Architecture",
             if (isSurgicalEdit) "Sirf aapka requested change patch karne ke liye code analyze kar rahi hoon..."
-            else "Clean responsive ${stack.label} layout plan kar rahi hoon...",
+            else "Custom ${stack.label} website design aur code plan kar rahi hoon...",
             enriched,
         )
 
-        val existingFilesContext = existingProject?.files?.takeIf { it.isNotEmpty() }?.joinToString("\n\n") { f ->
+        val existingFilesContext = realExistingProject?.files?.joinToString("\n\n") { f ->
             "--- FILE: ${f.path} ---\n${f.content.take(32000)}"
         }.orEmpty()
 
         val stackInstructions = when (stack) {
-            WebStack.HTML -> "Generate a COMPLETE, agency-grade, responsive single-file `index.html` using HTML5 + Tailwind CSS CDN + Google Fonts ('Plus Jakarta Sans' & 'Inter') + smooth interactive Vanilla JS (smooth scrolling, mobile menu drawer, working tabs/filters, modal/form validation, toast notifications, subtle hover/scroll transitions). Include crisp real sections: sticky Navbar, strong Hero with dual CTAs, Trust/Stats bar, Features/Services grid, Interactive Showcase/Menu/Portfolio with filters, Testimonials or Pricing cards, Working Contact/Booking form, and Footer. Zero placeholder lorem ipsum. Put full code in `files` as `index.html`. Leave `previewHtml` empty."
-            WebStack.REACT -> "Generate a COMPLETE, agency-grade React 18 + Tailwind CSS app. Define `function App() { ... }` using `useState`, `useEffect`, `useMemo`, `useRef` (NO `import` statements and NO `const { useState } = React;` destructuring since hooks are provided globally). Include rich interactive state (tabs, search/filter, add/edit/delete or cart/booking modal, toast feedback, mobile-first layout). Include `App.jsx` and `package.json`. Leave `previewHtml` empty."
-            WebStack.NODEJS -> "Generate a complete Node.js + Express backend + responsive frontend app. Include `server.js` (REST endpoints), `package.json`, and `public/index.html` (polished multi-section interactive UI with Tailwind CDN and live API tester). Leave `previewHtml` empty."
+            WebStack.HTML -> "Generate a STUNNING, jaw-dropping, award-winning single-file `index.html` using HTML5 + Tailwind CSS CDN + Google Fonts suited to the brand/topic + rich interactive Vanilla JS. MUST include: (1) animated hero with glassmorphism/gradient depth and custom inline SVG/CSS art, (2) working Dark/Light theme toggle saved in localStorage, (3) mobile-first sticky navbar + slide-out drawer, (4) real working interactivity tailored to the topic (live search/filter, tabs, interactive calculator/booking/cart drawer, modal details, toast notifications, form validation, localStorage persistence), (5) smooth scroll-reveal & micro-hover animations, and (6) working Download/Export button (JSON/HTML/receipt/summary download via Blob) where useful. 100% bespoke to the user's request — NEVER generic template text! Put complete code inside `===FILE: index.html=== ... ===END_FILE===`."
+            WebStack.REACT -> "Generate a STUNNING, award-winning React 18 + Tailwind CSS app tailored 100% to the user's request. Put `App.jsx` defining `function App() { ... }` using `useState`, `useEffect`, `useMemo`, `useRef` (NO `import` statements and NO `const { useState } = React;` destructuring since hooks are provided globally) with animated hero, dark/light theme toggle, mobile drawer, localStorage state persistence, working search/filters/cart/modals, toast feedback, SVG/CSS visuals, and download/export button where useful, plus `package.json`. Use `===FILE: App.jsx=== ... ===END_FILE===` and `===FILE: package.json=== ... ===END_FILE===`."
+            WebStack.NODEJS -> "Generate a STUNNING Node.js + Express backend + responsive glassmorphic frontend tailored 100% to the user's request. Include `server.js` (with REST CRUD + download endpoint), `package.json`, and `public/index.html` (multi-section interactive UI with Tailwind CDN, dark/light mode, localStorage fallback, SVG/CSS visuals, and live API tester), each wrapped in `===FILE: path=== ... ===END_FILE===`."
         }
 
         val fullPrompt = if (isSurgicalEdit) {
@@ -3206,111 +3371,109 @@ CRITICAL RULES:
 - Return ONLY the smallest exact `patches` needed to fulfill the user's edit request.
 - Each patch must copy an exact unique snippet from the existing file into `"find"`, and put the updated snippet in `"replace"`.
 
-EXISTING PROJECT (${existingProject!!.title}):
+EXISTING PROJECT (${realExistingProject!!.title}):
 $existingFilesContext
 
 USER EDIT REQUEST: $effectivePrompt
 
 Respond ONLY with valid JSON (no markdown fences, no commentary):
 {
-  "title": "${existingProject.title}",
+  "title": "${realExistingProject.title}",
   "summary": "1 crisp Hinglish sentence describing ONLY what was changed",
   "patches": [
-    {"path": "${existingProject.files.first().path}", "find": "exact existing snippet to replace", "replace": "updated snippet"}
+    {"path": "${realExistingProject.files.first().path}", "find": "exact existing snippet to replace", "replace": "updated snippet"}
   ]
 }
             """.trimIndent()
         } else {
             """
 You are a principal full-stack web engineer & award-winning UI/UX designer.
-STACK: ${stack.name} ($stackInstructions)
+STACK: ${stack.name}
+INSTRUCTIONS: $stackInstructions
 
-CREATE A COMPLETE, BEAUTIFUL, PRODUCTION-QUALITY PROJECT FOR:
+BUILD A 100% CUSTOM, COMPLETE, PRODUCTION-QUALITY WEBSITE/APP FOR:
 USER REQUEST: $effectivePrompt
 DESIGN BRIEF: $enriched
 
-CRITICAL: Generate FULL, rich, working, responsive code (250+ lines for index.html or 180+ lines for App.jsx). Visual quality must feel like a top agency launch (balanced whitespace, refined palette suited to the brand/topic, crisp hierarchy, real copy, smooth micro-interactions). Never return stubs or placeholders!
-Respond ONLY with valid JSON (no markdown fences, no extra text):
-{
-  "title": "Short project title",
-  "summary": "1 crisp Hinglish sentence of what was built",
-  "files": [
-    {"path": "filename.ext", "content": "complete full source code"}
-  ]
-}
+STRICT RULES:
+- Tailor EVERY heading, color palette, typography, button, feature card, pricing/menu item, and interactive widget specifically to the user's request above!
+- Never use placeholder lorem ipsum or generic "Diya Web Studio / OmniAI" template text.
+- Write FULL, rich, working, responsive code (220+ lines for index.html or 160+ lines for App.jsx).
+- DO NOT wrap your response in JSON or markdown code fences! Use ONLY these exact plain-text delimiters:
+
+===TITLE===
+Short Brand/Project Title
+===SUMMARY===
+1 crisp Hinglish sentence describing the custom website built
+===FILE: index.html===
+(complete raw source code here — for React use App.jsx and package.json; for Node.js use server.js, package.json, and public/index.html)
+===END_FILE===
             """.trimIndent()
         }
 
         onProgress(
             1,
-            30,
+            28,
             if (isSurgicalEdit) "Applying Targeted Edit" else "Designing & Coding",
             if (isSurgicalEdit) "Purana code bachate hue sirf requested changes bana rahi hoon..."
-            else "${stack.label} ke sabhi sections, CSS, animations aur JS likh rahi hoon...",
+            else "Aapke topic ke liye custom ${stack.label} code likh rahi hoon...",
             enriched,
         )
 
-        val raw = callStudioPrompt(fullPrompt, jsonMode = true, config = config)
+        val raw = callStudioPrompt(
+            prompt = fullPrompt,
+            jsonMode = isSurgicalEdit,
+            config = config,
+            throwOnFailure = true,
+        )
 
         onProgress(
             2,
             78,
             if (isSurgicalEdit) "Merging Patches" else "Structuring Source Files",
             if (isSurgicalEdit) "Existing code par surgical patches apply ho rahe hain..."
-            else "Code files parse aur validate ho rahi hain...",
+            else "Generated source files parse aur validate ho rahi hain...",
             enriched,
         )
 
-        val cleaned = extractJsonObject(raw)
-        val obj = runCatching { JSONObject(cleaned) }.getOrNull()
-
-        val title = obj?.optString("title")?.takeIf { it.isNotBlank() }
-            ?: existingProject?.title
-            ?: prompt.take(36).ifBlank { "Diya Web Studio" }
-        var summary = obj?.optString("summary")?.takeIf { it.isNotBlank() }
-            ?: if (isSurgicalEdit) "Sirf requested change update kar diya!" else "${stack.label} website taiyaar ho gaya!"
-
+        var title = ""
+        var summary = ""
+        var rawPreview = ""
         val parsedFiles = mutableListOf<WebFileItem>()
 
-        // 1) Preferred surgical edit path: apply find/replace patches onto existing files!
-        if (isSurgicalEdit && existingProject != null) {
+        if (isSurgicalEdit && realExistingProject != null) {
+            val cleaned = extractJsonObject(raw)
+            val obj = runCatching { JSONObject(cleaned) }.getOrNull()
+            title = obj?.optString("title")?.takeIf { it.isNotBlank() } ?: realExistingProject.title
+            summary = obj?.optString("summary")?.takeIf { it.isNotBlank() } ?: "Requested change update kar diya!"
             val patchesArr = obj?.optJSONArray("patches")
             if (patchesArr != null && patchesArr.length() > 0) {
-                val (patchedFiles, appliedCount) = applySurgicalPatches(existingProject.files, patchesArr)
+                val (patchedFiles, appliedCount) = applySurgicalPatches(realExistingProject.files, patchesArr)
                 if (appliedCount > 0) {
                     parsedFiles.addAll(patchedFiles)
                     summary = "$summary ($appliedCount surgical edit)"
                 }
             }
-        }
-
-        // 2) Standard full-file output (used for new projects or if LLM returned full files)
-        if (parsedFiles.isEmpty()) {
-            val filesArr = obj?.optJSONArray("files")
-            if (filesArr != null) {
-                for (i in 0 until filesArr.length()) {
-                    val fo = filesArr.optJSONObject(i) ?: continue
-                    val p = fo.optString("path").trim()
-                    val c = fo.optString("content")
-                    if (p.isNotBlank() && c.isNotBlank()) {
-                        parsedFiles += WebFileItem(p, c)
-                    }
+            if (parsedFiles.isEmpty()) {
+                val fallbackParsed = parseWebProjectOutput(raw, stack)
+                if (fallbackParsed.files.isNotEmpty()) {
+                    parsedFiles.addAll(fallbackParsed.files)
+                    rawPreview = fallbackParsed.rawPreview
+                    if (fallbackParsed.title.isNotBlank()) title = fallbackParsed.title
+                    if (fallbackParsed.summary.isNotBlank()) summary = fallbackParsed.summary
+                } else {
+                    throw IllegalStateException("Edit patch match nahi hua — purana code safe rakha. Thoda clearly likho kya badalna hai ya 'New Site' select karo.")
                 }
             }
-        }
+        } else {
+            val parsed = parseWebProjectOutput(raw, stack)
+            title = parsed.title.ifBlank { effectivePrompt.take(36).ifBlank { "Custom Website" } }
+            summary = parsed.summary.ifBlank { "Custom ${stack.label} website '$title' taiyaar ho gayi!" }
+            rawPreview = parsed.rawPreview
+            parsedFiles.addAll(parsed.files)
 
-        // 3) Safety fallback: NEVER wipe an existing project if an edit response fails to parse
-        val rawPreview = obj?.optString("previewHtml").orEmpty()
-        if (parsedFiles.isEmpty()) {
-            val extractedHtml = extractRawHtmlDocument(raw)
-            if (extractedHtml != null) {
-                parsedFiles += WebFileItem("index.html", extractedHtml)
-            } else if (existingProject != null && existingProject.files.isNotEmpty()) {
-                parsedFiles.addAll(existingProject.files)
-                summary = "Purana code safe rakha — edit match nahi mila, thoda clearly batao kya badalna hai."
-            } else {
-                val fallbackHtml = buildFallbackHtml(title, effectivePrompt, stack)
-                parsedFiles += WebFileItem("index.html", fallbackHtml)
+            if (parsedFiles.isEmpty()) {
+                throw IllegalStateException("AI ne valid website code return nahi kiya. Please retry — agar baar-baar ho to Settings me API key ya internet check karo.")
             }
         }
 
@@ -3324,10 +3487,10 @@ Respond ONLY with valid JSON (no markdown fences, no extra text):
         val finalPreview = buildRunnablePreviewHtml(stack, title, parsedFiles, rawPreview)
 
         val project = WebProject(
-            id = existingProject?.id?.ifBlank { null } ?: "web_${System.currentTimeMillis()}",
+            id = if (isSurgicalEdit && realExistingProject != null) realExistingProject.id else "web_${System.currentTimeMillis()}",
             title = title,
             stack = stack.name,
-            prompt = prompt,
+            prompt = effectivePrompt,
             summary = summary,
             previewHtml = finalPreview,
             files = parsedFiles,
@@ -3439,15 +3602,27 @@ Respond ONLY with valid JSON (no markdown fences, no extra text):
     }
 
     private fun extractRawHtmlDocument(raw: String): String? {
-        val unescaped = raw.replace("\\n", "\n").replace("\\\"", "\"").replace("\\/", "/")
-        val docIdx = unescaped.indexOf("<!DOCTYPE html", ignoreCase = true)
+        // Only unescape when the raw text is actually JSON-escaped HTML (not already plain HTML)
+        val looksJsonEscaped = !raw.contains("<!DOCTYPE html", ignoreCase = true) &&
+            !raw.contains("<html", ignoreCase = true) &&
+            (raw.contains("\\n") || raw.contains("\\\""))
+        val candidate = if (looksJsonEscaped) {
+            raw.replace("\\n", "\n").replace("\\\"", "\"").replace("\\/", "/")
+        } else {
+            raw
+        }
+        val docIdx = candidate.indexOf("<!DOCTYPE html", ignoreCase = true)
             .takeIf { it >= 0 }
-            ?: unescaped.indexOf("<html", ignoreCase = true)
+            ?: candidate.indexOf("<html", ignoreCase = true)
         if (docIdx < 0) return null
-        val endIdx = unescaped.lastIndexOf("</html>", ignoreCase = true)
+        val endIdx = candidate.lastIndexOf("</html>", ignoreCase = true)
         return if (endIdx > docIdx) {
-            unescaped.substring(docIdx, endIdx + "</html>".length).trim()
-        } else null
+            candidate.substring(docIdx, endIdx + "</html>".length).trim()
+        } else if (candidate.length - docIdx > 200) {
+            candidate.substring(docIdx).trim() + "\n</html>"
+        } else {
+            null
+        }
     }
 
     private fun buildFallbackHtml(title: String, bodyOrCode: String, stack: WebStack): String {
@@ -3623,8 +3798,18 @@ Rules:
     companion object {
         private const val TAG = "DiyaAiEngine"
         private const val PRIMARY_TIMEOUT_MS = 18_000L
+        private const val STUDIO_TIMEOUT_MS = 75_000L
         private const val AUDIO_VISION_TIMEOUT_MS = 22_000L
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private val STUDIO_CODING_MODELS = listOf(
+            "gemini-2.5-flash",
+            "gemini-2.5-pro",
+            "gemini-3-flash-preview",
+            "gemini-3.8-flash",
+            "gemini-4-hydrogen",
+            "gemini-flash-latest",
+            "gemini-2.5-flash-lite",
+        )
 
         private val REFUSAL_PATTERNS = listOf(
             "nahi kar sakti", "nahi kar sakta", "nahin kar sakti", "nahin kar sakta",

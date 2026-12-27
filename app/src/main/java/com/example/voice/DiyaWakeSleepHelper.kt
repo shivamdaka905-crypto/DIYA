@@ -526,11 +526,80 @@ object DiyaWakeSleepHelper {
         return null
     }
 
+    enum class StopCommand {
+        NONE,
+        STOP_ONLY,
+        STOP_AND_BACK,
+    }
+
+    /**
+     * Ultra-fast pre-LLM reflex detector for stop/abort/back commands spoken in
+     * English, Hinglish, or Hindi (Devanagari). Guards hardware stop phrases like
+     * "gaana band karo", "alarm band", "recording stop", "torch band", "call cut".
+     */
+    fun parseStopOrBackCommand(raw: String, assistantName: String = "Diya"): StopCommand {
+        val withoutWake = stripWakePrefix(raw, assistantName)
+            .ifBlank { raw }
+            .replace(Regex("^(?:hey|hi|hello|are|arrey|abe|oye|bhai|bro|yaar|suno|please|pls|zara|saala|sala|अरे|अबे|ओये|भाई|यार|सुनो|जरा|साला)\\s+", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("^(?:hey|hi|hello|are|arrey|abe|oye|bhai|bro|yaar|suno|please|pls|zara|saala|sala|अरे|अबे|ओये|भाई|यार|सुनो|जरा|साला)\\s+", RegexOption.IGNORE_CASE), "")
+            .trim()
+        val norm = normalize(withoutWake)
+        if (norm.isBlank()) return StopCommand.NONE
+
+        // Never hijack explicit media/hardware/call/recording controls as screen-task stop
+        val guardedTopics = listOf(
+            "gaana", "gana", "music", "song", "alarm", "timer", "stopwatch",
+            "torch", "flashlight", "wifi", "bluetooth", "hotspot", "airplane",
+            "recording", "screen record", "video", "call", "phone", "auto answer",
+            "गाना", "म्यूजिक", "अलार्म", "टाइमर", "स्टॉपवॉच", "टॉर्च", "फ्लैशलाइट",
+            "रिकॉर्डिंग", "कॉल", "फोन", "फ़ोन", "ऑटो आंसर",
+        )
+        if (guardedTopics.any { it in norm }) return StopCommand.NONE
+
+        val stopExact = setOf(
+            "ruk", "ruk ja", "ruk jao", "ruk jaa", "ruko", "ruko yaar", "ruko bhai",
+            "stop", "stop it", "stop now", "stop clicking", "stop tapping", "stop task",
+            "abort", "cancel", "halt", "freeze", "quiet", "chup", "chup raho",
+            "bas", "bas kar", "bas karo", "bas ab", "band kar", "band karo",
+            "chhod de", "chhod do", "chodo", "rehne de", "rahne de",
+            "mat click kar", "mat click karo", "click mat kar", "click mat karo",
+            "mat tip", "mat tipa", "tipna band kar", "tipna band karo",
+            "mat daba", "dabana band kar", "mat chhu", "stop speaking",
+            "रुक", "रुक जा", "रुक जाओ", "रुको", "रुको यार", "रुको भाई", "स्टॉप",
+            "बंद कर", "बंद करो", "बस", "बस कर", "बस करो", "चुप", "चुप रहो",
+            "छोड़ दे", "छोड़ दो", "छोड़ो", "रहने दे", "मत क्लिक कर", "मत क्लिक करो",
+            "क्लिक मत कर", "क्लिक मत करो", "मत टिप", "टिपना बंद कर", "टिपना बंद करो",
+            "रोको", "रोक दे", "रोक दो", "अब रुक", "अभी रुक जा",
+        )
+        val hasStopKeyword = norm in stopExact || Regex(
+            """\b(?:ruk\s*ja(?:o|a)?|ruko|stop\s+(?:it|now|this|clicking|tapping|doing|that|task|automation)|mat\s+(?:click|tap|tip|daba)|(?:click|tap|tip|tipna|dabana)\s+(?:mat|band)|band\s+kar(?:o|de|do)?|bas\s+kar(?:o|de|do)?|chhod\s*(?:de|do)|chodo|abort|cancel\s+(?:it|this|task)|rok\s*(?:de|do|o))\b""",
+            RegexOption.IGNORE_CASE,
+        ).containsMatchIn(norm) || listOf(
+            "रुक जा", "रुक जाओ", "रुको", "रोक दे", "रोक दो", "रोको",
+            "मत क्लिक", "क्लिक मत", "मत टिप", "टिपना बंद", "बंद कर", "बस कर", "छोड़ दे",
+        ).any { it in norm }
+
+        val hasBackKeyword = Regex(
+            """\b(?:back|go\s*back|back\s*(?:ho|ja|jao|kar|karo|aa|aao)|peeche|piche|wapas|vapas)\b""",
+            RegexOption.IGNORE_CASE,
+        ).containsMatchIn(norm) || listOf(
+            "बैक", "पीछे", "वापस", "वापिस",
+        ).any { it in norm }
+
+        // Do not accidentally catch long unrelated sentences containing "back" or "stop"
+        val wordCount = norm.split(" ").count { it.isNotBlank() }
+        if (hasStopKeyword && wordCount <= 10) {
+            return if (hasBackKeyword) StopCommand.STOP_AND_BACK else StopCommand.STOP_ONLY
+        }
+        return StopCommand.NONE
+    }
+
     /**
      * Returns true when a spoken utterance looks like a device/assistant action command
      * so Diya NEVER hijacks it as an implicit chat reply to a recent notification.
      */
     fun looksLikeAssistantCommand(raw: String, assistantName: String = "Diya"): Boolean {
+        if (parseStopOrBackCommand(raw, assistantName) != StopCommand.NONE) return true
         if (parseUiNavigationCommand(raw, assistantName) != null) return true
         if (parseActiveCallAction(raw, assistantName) != null) return true
         if (parseCompoundMessageAndCall(raw, assistantName) != null) return true
@@ -555,7 +624,7 @@ object DiyaWakeSleepHelper {
             "wifi", "bluetooth", "hotspot", "airplane", "battery", "location", "settings", "सेटिंग",
             "browser", "website", "वेबसाइट", "screenshot", "स्क्रीनशॉट", "screen record", "रिकॉर्ड",
             "camera", "कैमरा", "calculator", "calendar", "maps", "navigate",
-            "ruko", "chup", "band karo", "stop", "notification", "नोटिफिकेशन",
+            "ruko", "ruk ja", "ruk", "रुक", "रुक जा", "chup", "band kar", "band karo", "stop", "mat click", "mat tip", "back ho", "wapas", "notification", "नोटिफिकेशन",
             "chatgpt", "chat gpt", "चैटजीपीटी", "claude", "perplexity", "telegram", "instagram", "download", "डाउनलोड",
             "generate image", "image banao", "photo banao",
         )
@@ -581,7 +650,13 @@ object DiyaWakeSleepHelper {
         if (norm.isBlank()) return null
 
         // 1) Pure global nav commands
-        if (norm in setOf("back", "go back", "piche", "peeche", "piche jao", "peeche jao", "पीछे", "बैक", "पीछे जाओ")) {
+        if (norm in setOf(
+                "back", "go back", "back ho", "back ja", "back jao", "back kar", "back karo",
+                "piche", "peeche", "piche jao", "peeche jao", "peeche ho", "peeche ja", "piche ho", "piche hat",
+                "wapas", "wapas ja", "wapas jao", "wapas aa", "wapas aao", "vapas", "vapas jao",
+                "पीछे", "बैक", "पीछे जाओ", "पीछे हट", "बैक हो", "बैक जाओ", "वापस", "वापस जाओ", "वापस आओ",
+            )
+        ) {
             return UiNavCommand.GlobalNav("BACK")
         }
         if (norm in setOf("home", "go home", "home screen", "home jao", "होम", "होम स्क्रीन")) {

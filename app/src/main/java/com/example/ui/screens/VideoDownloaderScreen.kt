@@ -18,6 +18,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -197,7 +198,7 @@ fun VideoDownloaderScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "YouTube • Instagram • Facebook • Any Link",
+                                    text = "YT • IG • FB • TikTok • X • Any Link",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = DiyaGoldDeep,
                                     maxLines = 1,
@@ -254,6 +255,8 @@ fun VideoDownloaderScreen(
                                     MediaPlatform.X_TWITTER,
                                     MediaPlatform.REDDIT,
                                     MediaPlatform.VIMEO,
+                                    MediaPlatform.THREADS,
+                                    MediaPlatform.PINTEREST,
                                 ).forEach { plat ->
                                     val isMatched = typedPlatform == plat
                                     Surface(
@@ -342,8 +345,9 @@ fun VideoDownloaderScreen(
                                     },
                                     shape = RoundedCornerShape(DiyaTokens.ButtonRadius),
                                     border = BorderStroke(1.dp, DiyaGoldBorder),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                     modifier = Modifier
-                                        .weight(0.9f)
+                                        .weight(1f)
                                         .height(48.dp)
                                         .testTag("video_paste_button"),
                                 ) {
@@ -358,6 +362,8 @@ fun VideoDownloaderScreen(
                                         text = "Paste & Go",
                                         color = DiyaGoldDeep,
                                         maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
 
@@ -374,8 +380,9 @@ fun VideoDownloaderScreen(
                                         disabledContainerColor = DiyaBorder,
                                         disabledContentColor = DiyaTextTertiary,
                                     ),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                     modifier = Modifier
-                                        .weight(1.1f)
+                                        .weight(1f)
                                         .height(48.dp)
                                         .testTag("video_analyze_button"),
                                 ) {
@@ -383,10 +390,15 @@ fun VideoDownloaderScreen(
                                         CircularProgressIndicator(
                                             strokeWidth = 2.dp,
                                             color = DiyaOnGold,
-                                            modifier = Modifier.size(18.dp),
+                                            modifier = Modifier.size(16.dp),
                                         )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text("Fetching...", maxLines = 1)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = "Fetching...",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     } else {
                                         Icon(
                                             imageVector = Icons.Rounded.HighQuality,
@@ -394,7 +406,12 @@ fun VideoDownloaderScreen(
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Get Qualities", maxLines = 1)
+                                        Text(
+                                            text = "Get Video",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                 }
                             }

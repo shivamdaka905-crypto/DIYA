@@ -332,6 +332,32 @@ class DiyaForegroundService : Service() {
                         continue
                     }
 
+                    // CRITICAL: Instant STOP / STOP+BACK reflex works even if asleep or while automation is clicking!
+                    val bgStopCmd = DiyaWakeSleepHelper.parseStopOrBackCommand(transcript, cfg.assistantName)
+                    if (bgStopCmd != DiyaWakeSleepHelper.StopCommand.NONE || plan.actionType in setOf("STOP_TASK", "GO_BACK")) {
+                        val doBack = bgStopCmd == DiyaWakeSleepHelper.StopCommand.STOP_AND_BACK || plan.actionType == "GO_BACK"
+                        engineHub.stopSpeaking()
+                        val stopReply = if (doBack) {
+                            com.example.automation.DiyaAccessibilityService.cancelAllAndGoBack()
+                            "Ruk gayi aur back kar diya!"
+                        } else {
+                            com.example.automation.DiyaAccessibilityService.cancelPendingAutomationWatchers()
+                            "Ruk gayi! Ab kya karun?"
+                        }
+                        lastBgSpokenReply = stopReply
+                        serviceScope.launch(Dispatchers.IO) {
+                            localPrefs.appendLocalMessage("USER", transcript, "Screen-Off Voice", null)
+                            localPrefs.appendLocalMessage("ASSISTANT", stopReply, "Diya Instant Stop", if (doBack) "Stopped + Back" else "Stopped")
+                        }
+                        engineHub.speak(
+                            text = stopReply,
+                            voiceId = cfg.personaVoice,
+                            ttsEngineMode = TtsEngineMode.safeFrom(cfg.ttsEngine),
+                            preferredLanguage = cfg.preferredLanguage,
+                        )
+                        continue
+                    }
+
                     // Wake / Sleep state machine for screen-off "Hey Diya" & "Hey Diya tum abhi jao"
                     if (_isSleeping.value) {
                         if (!DiyaWakeSleepHelper.isWakePhrase(transcript, cfg.assistantName) &&
@@ -696,12 +722,21 @@ class DiyaForegroundService : Service() {
                 ReminderReceiver.schedule(applicationContext, id, title, due, "${cfg.assistantName} Reminder")
                 "Reminder set ($mins min): $title"
             }
+            "STOP_TASK" -> {
+                com.example.automation.DiyaAccessibilityService.cancelPendingAutomationWatchers()
+                engineHub.stopSpeaking()
+                "Ruk gayi! Saara automation band kar diya."
+            }
+            "GO_BACK" -> {
+                val ok = com.example.automation.DiyaAccessibilityService.cancelAllAndGoBack()
+                if (ok) "Ruk gayi aur back kar diya!" else "Ruk gayi!"
+            }
             "BUILD_WEBSITE", "EDIT_WEBSITE", "OPEN_WEB_STUDIO" -> {
                 DiyaAssistantHelper.wakeScreenBriefly(applicationContext, 6_000L)
                 val intent = Intent(applicationContext, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                     putExtra(DiyaAssistantHelper.EXTRA_AUTO_WEB_PROMPT, plan.actionValue.ifBlank { plan.reply })
-                    putExtra(DiyaAssistantHelper.EXTRA_AUTO_WEB_STACK, plan.actionTarget.ifBlank { "REACT" })
+                    putExtra(DiyaAssistantHelper.EXTRA_AUTO_WEB_STACK, plan.actionTarget.ifBlank { "HTML" })
                 }
                 runCatching { startActivity(intent) }
                 "Opening Website Studio to build your website..."

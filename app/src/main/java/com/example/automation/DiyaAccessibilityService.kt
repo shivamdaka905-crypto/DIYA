@@ -48,7 +48,21 @@ class DiyaAccessibilityService : AccessibilityService() {
         Log.i(TAG, "DiyaAccessibilityService connected")
     }
 
+    private fun cancelAllAutomationJobs() {
+        autoSendJob?.cancel()
+        autoSendJob = null
+        autoCallJob?.cancel()
+        autoCallJob = null
+        autoAnswerScreenJob?.cancel()
+        autoAnswerScreenJob = null
+        autoEmailJob?.cancel()
+        autoEmailJob = null
+        autoAppPromptJob?.cancel()
+        autoAppPromptJob = null
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (isAutomationAborted()) return
         val pkg = event?.packageName?.toString().orEmpty().lowercase()
         if ((pkg == "com.whatsapp" || pkg == "com.whatsapp.w4b") && pendingWhatsAppContact != null) {
             triggerAutoSendWatcher()
@@ -931,6 +945,7 @@ class DiyaAccessibilityService : AccessibilityService() {
     }
 
     fun swipe(startX: Float, startY: Float, endX: Float, endY: Float, durationMs: Long = 280L): Boolean {
+        if (isAutomationAborted()) return false
         val path = Path().apply {
             moveTo(startX, startY)
             lineTo(endX, endY)
@@ -1032,6 +1047,7 @@ class DiyaAccessibilityService : AccessibilityService() {
     }
 
     fun tapAt(x: Float, y: Float): Boolean {
+        if (isAutomationAborted()) return false
         val path = Path().apply { moveTo(x, y) }
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0L, 60L))
@@ -1049,6 +1065,7 @@ class DiyaAccessibilityService : AccessibilityService() {
      * "Continue to chat" interstitials, Dual-SIM choosers, and obvious Send buttons.
      */
     fun tryFastDeterministicStep(goal: String): String? {
+        if (isAutomationAborted()) return null
         val g = goal.lowercase()
         val isAnswerGoal = "answer" in g || "utha" in g || "pick up" in g || "accept" in g || "उठा" in g
         val isCallGoal = "call" in g || "dial" in g || "कॉल" in g || "phone" in g || "फोन" in g
@@ -1230,6 +1247,7 @@ class DiyaAccessibilityService : AccessibilityService() {
     }
 
     fun tapByText(target: String): Boolean {
+        if (isAutomationAborted()) return false
         val cleanTarget = target.trim()
         if (cleanTarget.isEmpty()) return false
         val isIdQuery = cleanTarget.contains(":id/", ignoreCase = true) || cleanTarget.startsWith("id=")
@@ -1416,6 +1434,7 @@ class DiyaAccessibilityService : AccessibilityService() {
     }
 
     fun scrollForward(): Boolean {
+        if (isAutomationAborted()) return false
         val dm = resources.displayMetrics
         val cx = dm.widthPixels * 0.5f
         val startY = dm.heightPixels * 0.78f
@@ -1435,6 +1454,7 @@ class DiyaAccessibilityService : AccessibilityService() {
     }
 
     fun scrollBackward(): Boolean {
+        if (isAutomationAborted()) return false
         val dm = resources.displayMetrics
         val cx = dm.widthPixels * 0.5f
         val startY = dm.heightPixels * 0.28f
@@ -1608,6 +1628,21 @@ class DiyaAccessibilityService : AccessibilityService() {
             private set
 
         @Volatile
+        var automationAbortFlag: Boolean = false
+            private set
+
+        @Volatile
+        private var automationStopCooldownUntilMs: Long = 0L
+
+        fun isAutomationAborted(): Boolean =
+            automationAbortFlag || System.currentTimeMillis() < automationStopCooldownUntilMs
+
+        fun clearAutomationAbort() {
+            automationAbortFlag = false
+            automationStopCooldownUntilMs = 0L
+        }
+
+        @Volatile
         private var pendingWhatsAppContact: String? = null
         @Volatile
         private var pendingResolvedDisplayName: String? = null
@@ -1712,6 +1747,7 @@ class DiyaAccessibilityService : AccessibilityService() {
             contactLabel: String,
             isVideo: Boolean = false,
         ) {
+            clearAutomationAbort()
             pendingWhatsAppCallTarget = contactLabel.trim().ifBlank { "WhatsApp" }
             pendingWhatsAppCallIsVideo = isVideo
             pendingCallExpiresAt = System.currentTimeMillis() + 45_000L
@@ -1721,17 +1757,20 @@ class DiyaAccessibilityService : AccessibilityService() {
         fun scheduleDialerAutoCall(
             contactOrDigits: String,
         ) {
+            clearAutomationAbort()
             pendingDialerCallTarget = contactOrDigits.trim().ifBlank { "Call" }
             pendingCallExpiresAt = System.currentTimeMillis() + 45_000L
             instance?.triggerAutoCallWatcher()
         }
 
         fun scheduleIncomingCallAutoAnswer(timeoutMs: Long = 20_000L) {
+            clearAutomationAbort()
             pendingAutoAnswerExpiresAt = System.currentTimeMillis() + timeoutMs.coerceIn(4_000L, 45_000L)
             instance?.triggerIncomingAnswerWatcher()
         }
 
         fun hasActiveWatcher(): Boolean {
+            if (isAutomationAborted()) return false
             val now = System.currentTimeMillis()
             return (pendingWhatsAppContact != null && now < pendingExpiresAt) ||
                 ((pendingWhatsAppCallTarget != null || pendingDialerCallTarget != null) && now < pendingCallExpiresAt) ||
@@ -1801,6 +1840,7 @@ class DiyaAccessibilityService : AccessibilityService() {
         }
 
         fun scheduleEmailAutoSend(recipient: String, body: String) {
+            clearAutomationAbort()
             pendingEmailRecipient = recipient.trim()
             pendingEmailBody = body.trim()
             pendingEmailExpiresAt = System.currentTimeMillis() + 60_000L
@@ -1812,6 +1852,7 @@ class DiyaAccessibilityService : AccessibilityService() {
             promptText: String,
             shouldDownload: Boolean = false,
         ) {
+            clearAutomationAbort()
             pendingAppPromptTarget = targetApp.trim()
             pendingAppPromptText = promptText.trim()
             pendingAppPromptDownload = shouldDownload
@@ -1820,15 +1861,28 @@ class DiyaAccessibilityService : AccessibilityService() {
         }
 
         fun cancelPendingAutomationWatchers() {
+            automationAbortFlag = true
+            automationStopCooldownUntilMs = System.currentTimeMillis() + 2_000L
             pendingWhatsAppCallTarget = null
             pendingDialerCallTarget = null
+            pendingCallExpiresAt = 0L
             pendingWhatsAppContact = null
+            pendingExpiresAt = 0L
             pendingAutoAnswerExpiresAt = 0L
             pendingEmailRecipient = null
             pendingEmailBody = null
+            pendingEmailExpiresAt = 0L
             pendingAppPromptTarget = null
             pendingAppPromptText = null
+            pendingAppPromptExpiresAt = 0L
+            instance?.cancelAllAutomationJobs()
+            DiyaGlowOverlayManager.setPinnedTask(false)
             DiyaGlowOverlayManager.hide(force = true)
+        }
+
+        fun cancelAllAndGoBack(): Boolean {
+            cancelPendingAutomationWatchers()
+            return instance?.performGlobalAction(GLOBAL_ACTION_BACK) ?: false
         }
 
         fun scheduleWhatsAppAutoSend(
@@ -1837,6 +1891,7 @@ class DiyaAccessibilityService : AccessibilityService() {
             hasDirectJid: Boolean = false,
             isVoiceNote: Boolean,
         ) {
+            clearAutomationAbort()
             pendingWhatsAppContact = contactQuery.trim()
             pendingResolvedDisplayName = resolvedDisplayName.trim()
             pendingHasDirectJid = hasDirectJid

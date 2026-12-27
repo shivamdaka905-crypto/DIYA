@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.webkit.CookieManager
 import androidx.core.content.FileProvider
 import com.example.data.DownloadedMediaItem
 import com.example.data.MediaPlatform
@@ -41,17 +42,46 @@ object DiyaVideoDownloader {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     private const val MOBILE_UA =
         "Mozilla/5.0 (Linux; Android 15; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    private const val CRAWLER_UA =
+        "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"
+    private const val WHATSAPP_UA =
+        "WhatsApp/2.24.20.76 A"
+    private const val REDDIT_UA =
+        "android:com.diya.android:v3.2.8 (by /u/DiyaApp)"
+    private const val IG_APP_ID = "936619743392459"
 
     private val URL_REGEX = Regex("""https?://[^\s<>"'{}|\\^`]+""", RegexOption.IGNORE_CASE)
     private val DIRECT_MEDIA_EXTENSIONS = setOf("mp4", "webm", "mov", "m4v", "mkv", "3gp", "mp3", "m4a", "aac")
+
+    private val SHORT_HOSTS = listOf(
+        "instagr.am",
+        "fb.watch",
+        "fb.com",
+        "vm.tiktok.com",
+        "vt.tiktok.com",
+        "pin.it",
+        "t.co",
+        "redd.it",
+        "dai.ly",
+    )
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .followRedirects(true)
             .followSslRedirects(true)
-            .connectTimeout(18, TimeUnit.SECONDS)
+            .connectTimeout(16, TimeUnit.SECONDS)
             .readTimeout(45, TimeUnit.SECONDS)
             .writeTimeout(25, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val shortClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .writeTimeout(8, TimeUnit.SECONDS)
             .build()
     }
 
@@ -67,7 +97,6 @@ object DiyaVideoDownloader {
 
     /**
      * Returns true when a URL belongs to a known video/social platform or directly points to a media file.
-     * Used for automatic clipboard & chat link detection without nagging on ordinary links.
      */
     fun isAutoDetectableMediaUrl(rawUrl: String?): Boolean {
         val url = cleanTrailingUrlPunctuation(rawUrl ?: return false)
@@ -75,7 +104,9 @@ object DiyaVideoDownloader {
             return false
         }
         val platform = classifyPlatform(url)
-        return platform != MediaPlatform.WEB_VIDEO
+        if (platform != MediaPlatform.WEB_VIDEO) return true
+        val host = runCatching { Uri.parse(url.lowercase()).host.orEmpty() }.getOrDefault("")
+        return host.contains("dailymotion.com") || host == "dai.ly" || host.endsWith(".dai.ly")
     }
 
     fun classifyPlatform(rawUrl: String): MediaPlatform {
@@ -126,6 +157,123 @@ object DiyaVideoDownloader {
         return null
     }
 
+    fun extractInstagramShortcode(rawUrl: String): String? {
+        val clean = rawUrl.substringBefore('#').substringBefore('?')
+        if (clean.contains("/share/", ignoreCase = true)) return null
+        val match = Regex(
+            """instagram\.com/(?:[^/]+/)?(?:reel|reels|p|tv)/([A-Za-z0-9_-]{5,})""",
+            RegexOption.IGNORE_CASE,
+        ).find(clean)
+        return match?.groupValues?.getOrNull(1)
+    }
+
+    fun extractDailymotionVideoId(rawUrl: String): String? {
+        val m1 = Regex("""dailymotion\.com/(?:embed/)?video/([A-Za-z0-9]+)""", RegexOption.IGNORE_CASE).find(rawUrl)
+        if (m1 != null) return m1.groupValues[1]
+        val m2 = Regex("""dai\.ly/([A-Za-z0-9]+)""", RegexOption.IGNORE_CASE).find(rawUrl)
+        return m2?.groupValues?.getOrNull(1)
+    }
+
+    fun extractPinterestPinId(rawUrl: String): String? =
+        Regex("""/pin/(\d+)""").find(rawUrl)?.groupValues?.getOrNull(1)
+
+    fun normalizeTikWmUrl(raw: String): String {
+        val trimmed = raw.trim()
+        return when {
+            trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true) -> trimmed
+            trimmed.startsWith("//") -> "https:$trimmed"
+            trimmed.startsWith("/") -> "https://www.tikwm.com$trimmed"
+            else -> trimmed
+        }
+    }
+
+    /**
+     * Unescapes single- and double-escaped JSON / HTML media URLs commonly emitted by Meta
+     * (Instagram, Facebook, Threads), TikTok, and Pinterest embedded payloads.
+     */
+    fun unescapeMediaUrl(raw: String): String {
+        var s = raw.trim()
+        repeat(2) {
+            s = s.replace("\\\\/", "/")
+                .replace("\\/", "/")
+                .replace("\\\\u0026", "&")
+                .replace("\\u0026", "&")
+                .replace("\\\\u002F", "/")
+                .replace("\\u002F", "/")
+                .replace("\\u002f", "/")
+                .replace("\\\\u003d", "=")
+                .replace("\\u003d", "=")
+                .replace("\\u003D", "=")
+                .replace("\\u003a", ":")
+                .replace("\\u003A", ":")
+                .replace("\\u00253A", ":")
+                .replace("\\u00252F", "/")
+                .replace("\\u00253F", "?")
+                .replace("\\u00253D", "=")
+                .replace("\\u002526", "&")
+                .replace("\\u0025", "%")
+                .replace("\\\"", "\"")
+                .replace("&amp;", "&")
+                .replace("&#x2F;", "/")
+                .replace("&#038;", "&")
+                .replace("&#38;", "&")
+        }
+        return s.trim().trimEnd('\\', '"', '\'')
+    }
+
+    /**
+     * Order-independent MP4 URL extractor handling nested/escaped JSON payloads, OpenGraph tags,
+     * JSON-LD contentUrl, and HTML5 video/source tags.
+     */
+    fun extractAllMp4Urls(rawText: String): List<String> {
+        if (rawText.isBlank()) return emptyList()
+        val found = LinkedHashSet<String>()
+
+        // Unescape a working copy so double-escaped JSON blobs match reliably
+        val decoded = unescapeMediaUrl(rawText)
+        val sources = listOf(rawText, decoded)
+
+        val keyPatterns = listOf(
+            Regex(""""(?:video_url|playable_url_quality_hd|playable_url|browser_native_hd_url|browser_native_sd_url|hd_src_no_ratelimit|hd_src|sd_src_no_ratelimit|sd_src|contentUrl|playAddr|downloadAddr)"\s*:\s*"(https?:[^"]+)"""", RegexOption.IGNORE_CASE),
+            Regex("""<meta[^>]+(?:property|name)=["'](?:og:video:secure_url|og:video:url|og:video|twitter:player:stream)["'][^>]+content=["'](https?:[^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<meta[^>]+content=["'](https?:[^"']+)["'][^>]+(?:property|name)=["'](?:og:video:secure_url|og:video:url|og:video|twitter:player:stream)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<(?:video|source)[^>]+src=["'](https?://[^"']+)["']""", RegexOption.IGNORE_CASE),
+        )
+
+        for (src in sources) {
+            for (pattern in keyPatterns) {
+                pattern.findAll(src).forEach { m ->
+                    val candidate = unescapeMediaUrl(m.groupValues[1])
+                    if (isAcceptableDirectMp4(candidate)) found.add(candidate)
+                }
+            }
+        }
+
+        // Broad direct MP4 URL scan (especially useful for fbcdn/cdninstagram/v1.pinimg.com blobs)
+        Regex("""https?://[^\s"'<>\\]+?\.mp4(?:\?[^\s"'<>\\]*)?""", RegexOption.IGNORE_CASE)
+            .findAll(decoded)
+            .take(30)
+            .forEach { m ->
+                val candidate = unescapeMediaUrl(m.value)
+                if (isAcceptableDirectMp4(candidate)) found.add(candidate)
+            }
+
+        // Prefer non-range-fragment URLs when both exist
+        val nonFragments = found.filterNot {
+            it.contains("bytestart=", ignoreCase = true) || it.contains("byteend=", ignoreCase = true)
+        }
+        return if (nonFragments.isNotEmpty()) nonFragments else found.toList()
+    }
+
+    private fun isAcceptableDirectMp4(url: String): Boolean {
+        val lower = url.lowercase()
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) return false
+        if (lower.contains(".m3u8") || lower.contains(".mpd")) return false
+        if (lower.contains("init.mp4") || lower.contains("mime=audio") || lower.contains("mime%3daudio")) return false
+        if (lower.contains("static.cdninstagram.com") || lower.contains("static.xx.fbcdn.net")) return false
+        return true
+    }
+
     fun formatBytes(bytes: Long): String {
         if (bytes <= 0L) return "Unknown size"
         val kb = bytes / 1024.0
@@ -166,62 +314,76 @@ object DiyaVideoDownloader {
         }
     }
 
-    suspend fun analyzeUrl(rawInput: String): VideoAnalysisResult = withContext(Dispatchers.IO) {
-        val url = normalizeUrl(rawInput)
-        val platform = classifyPlatform(url)
+    suspend fun analyzeUrl(
+        rawInput: String,
+        context: Context? = null,
+    ): VideoAnalysisResult = withContext(Dispatchers.IO) {
+        val inputUrl = normalizeUrl(rawInput)
+        val resolvedUrl = if (needsRedirectExpansion(inputUrl)) resolveFinalUrl(inputUrl) else inputUrl
+        val platform = classifyPlatform(resolvedUrl).let {
+            if (it == MediaPlatform.WEB_VIDEO) classifyPlatform(inputUrl) else it
+        }
 
         // 1. Direct downloadable media check
-        val directProbe = probeDirectMedia(url)
+        val directProbe = probeDirectMedia(resolvedUrl)
         if (directProbe != null) {
             return@withContext directProbe
         }
 
-        // 2. Dispatch platform-specific extractors + universal fallback
+        // 2. Dispatch platform-specific extractors
         val result = when (platform) {
-            MediaPlatform.YOUTUBE -> extractYouTube(url)
-            MediaPlatform.INSTAGRAM -> extractInstagram(url)
-            MediaPlatform.FACEBOOK -> extractFacebook(url)
-            MediaPlatform.TIKTOK -> extractTikTok(url)
-            MediaPlatform.X_TWITTER -> extractXTwitter(url)
-            MediaPlatform.REDDIT -> extractReddit(url)
-            MediaPlatform.VIMEO -> extractVimeo(url)
-            else -> null
+            MediaPlatform.YOUTUBE -> extractYouTube(resolvedUrl)
+            MediaPlatform.INSTAGRAM -> extractInstagram(resolvedUrl)
+            MediaPlatform.FACEBOOK -> extractFacebook(resolvedUrl)
+            MediaPlatform.TIKTOK -> extractTikTok(resolvedUrl)
+            MediaPlatform.X_TWITTER -> extractXTwitter(resolvedUrl)
+            MediaPlatform.REDDIT -> extractReddit(resolvedUrl)
+            MediaPlatform.VIMEO -> extractVimeo(resolvedUrl)
+            MediaPlatform.THREADS -> extractThreads(resolvedUrl)
+            MediaPlatform.PINTEREST -> extractPinterest(resolvedUrl)
+            else -> {
+                if (extractDailymotionVideoId(resolvedUrl) != null) {
+                    extractDailymotion(resolvedUrl)
+                } else {
+                    null
+                }
+            }
         }
 
         if (result != null && result.options.isNotEmpty()) {
             return@withContext result.copy(options = sortOptionsHighestFirst(result.options))
         }
 
-        // 3. Cobalt multi-platform API fallback + generic HTML OpenGraph / video-tag extractor
-        val cobaltResult = extractViaCobalt(url, platform)
-        val htmlResult = extractGenericHtmlMedia(url, platform)
-
-        val mergedTitle = cobaltResult?.title?.takeIf { it.isNotBlank() }
-            ?: htmlResult?.title?.takeIf { it.isNotBlank() }
-            ?: result?.title?.takeIf { it.isNotBlank() }
-            ?: "${platform.displayName} Video"
-        val mergedAuthor = result?.author?.ifBlank { htmlResult?.author.orEmpty() }
-            ?: htmlResult?.author.orEmpty()
-        val mergedThumb = result?.thumbnailUrl ?: htmlResult?.thumbnailUrl ?: cobaltResult?.thumbnailUrl
-
-        val mergedOptions = buildList {
-            result?.options?.let(::addAll)
-            cobaltResult?.options?.let(::addAll)
-            htmlResult?.options?.let(::addAll)
+        // 3. Generic HTML OpenGraph / JSON-LD / video-tag extractor (desktop + crawler UAs)
+        val htmlResult = extractGenericHtmlMedia(resolvedUrl, platform)
+        if (htmlResult != null && htmlResult.options.isNotEmpty()) {
+            return@withContext htmlResult.copy(
+                originalUrl = rawInput,
+                normalizedUrl = resolvedUrl,
+                title = htmlResult.title.ifBlank { result?.title.orEmpty() }.ifBlank { "${platform.displayName} Video" },
+                author = htmlResult.author.ifBlank { result?.author.orEmpty() },
+                thumbnailUrl = htmlResult.thumbnailUrl ?: result?.thumbnailUrl,
+                options = sortOptionsHighestFirst(htmlResult.options),
+            )
         }
 
-        if (mergedOptions.isNotEmpty()) {
-            return@withContext VideoAnalysisResult(
-                originalUrl = rawInput,
-                normalizedUrl = url,
-                platform = platform,
-                title = mergedTitle,
-                author = mergedAuthor,
-                durationSec = result?.durationSec ?: 0L,
-                thumbnailUrl = mergedThumb,
-                options = sortOptionsHighestFirst(mergedOptions),
-                note = cobaltResult?.note ?: htmlResult?.note,
-            )
+        // 4. Real on-device Android WebView fallback (runs JS, CookieManager & intercepts live CDN streams)
+        if (context != null) {
+            val sniffTargets = buildWebViewFallbackUrls(resolvedUrl, platform)
+            val sniffed = DiyaWebVideoSniffer.sniffVideoUrls(context, sniffTargets)
+            if (sniffed != null && sniffed.options.isNotEmpty()) {
+                return@withContext VideoAnalysisResult(
+                    originalUrl = rawInput,
+                    normalizedUrl = resolvedUrl,
+                    platform = platform,
+                    title = cleanTitle(sniffed.title.ifBlank { result?.title.orEmpty() }, platform),
+                    author = sniffed.author.ifBlank { result?.author.orEmpty() },
+                    durationSec = result?.durationSec ?: 0L,
+                    thumbnailUrl = sniffed.thumbnailUrl ?: result?.thumbnailUrl,
+                    options = sortOptionsHighestFirst(sniffed.options),
+                    note = "Extracted via browser engine",
+                )
+            }
         }
 
         throw IllegalStateException(
@@ -230,6 +392,55 @@ object DiyaVideoDownloader {
         )
     }
 
+    private fun buildWebViewFallbackUrls(url: String, platform: MediaPlatform): List<String> {
+        val list = LinkedHashSet<String>()
+        when (platform) {
+            MediaPlatform.INSTAGRAM -> {
+                val sc = extractInstagramShortcode(url)
+                if (!sc.isNullOrBlank()) {
+                    list.add("https://www.instagram.com/reel/$sc/embed/captioned/")
+                    list.add("https://www.instagram.com/p/$sc/embed/captioned/")
+                }
+                list.add(url)
+            }
+            MediaPlatform.FACEBOOK -> {
+                val enc = URLEncoder.encode(url, "UTF-8")
+                list.add("https://www.facebook.com/plugins/video.php?href=$enc&show_text=false")
+                list.add(url)
+            }
+            MediaPlatform.YOUTUBE -> {
+                val vid = extractYouTubeVideoId(url)
+                if (!vid.isNullOrBlank()) {
+                    list.add("https://m.youtube.com/watch?v=$vid")
+                } else {
+                    list.add(url)
+                }
+            }
+            else -> list.add(url)
+        }
+        return list.toList()
+    }
+
+    private fun needsRedirectExpansion(url: String): Boolean {
+        val lower = url.lowercase()
+        val host = runCatching { Uri.parse(lower).host.orEmpty() }.getOrDefault("")
+        if (SHORT_HOSTS.any { host == it || host.endsWith(".$it") }) return true
+        return lower.contains("/share/")
+    }
+
+    private fun resolveFinalUrl(url: String): String = runCatching {
+        val req = Request.Builder()
+            .url(url)
+            .get()
+            .header("User-Agent", MOBILE_UA)
+            .header("Accept", "text/html,*/*;q=0.8")
+            .build()
+        shortClient.newCall(req).execute().use { resp ->
+            val finalStr = resp.request.url.toString()
+            if (finalStr.startsWith("http")) finalStr else url
+        }
+    }.getOrDefault(url)
+
     private fun probeDirectMedia(url: String): VideoAnalysisResult? {
         val ext = runCatching { Uri.parse(url).path.orEmpty().substringAfterLast('.', "").lowercase() }.getOrDefault("")
         val req = Request.Builder()
@@ -237,7 +448,7 @@ object DiyaVideoDownloader {
             .head()
             .header("User-Agent", DESKTOP_UA)
             .build()
-        val resp = runCatching { client.newCall(req).execute() }.getOrNull()
+        val resp = runCatching { shortClient.newCall(req).execute() }.getOrNull()
         val contentType = resp?.header("Content-Type")?.lowercase().orEmpty()
         val contentLength = resp?.header("Content-Length")?.toLongOrNull() ?: -1L
         val finalUrl = resp?.request?.url?.toString() ?: url
@@ -245,7 +456,7 @@ object DiyaVideoDownloader {
 
         val isMedia = contentType.startsWith("video/") ||
             contentType.startsWith("audio/") ||
-            ext in DIRECT_MEDIA_EXTENSIONS
+            (ext in DIRECT_MEDIA_EXTENSIONS && !contentType.startsWith("text/html"))
 
         if (!isMedia) return null
         val isAudio = contentType.startsWith("audio/") || ext in setOf("mp3", "m4a", "aac")
@@ -288,14 +499,13 @@ object DiyaVideoDownloader {
         var durationSec = 0L
         var thumb: String? = "https://i.ytimg.com/vi/$videoId/maxresdefault.jpg"
 
-        // Fetch metadata via YouTube oEmbed (fast & reliable)
         runCatching {
             val encoded = URLEncoder.encode("https://www.youtube.com/watch?v=$videoId", "UTF-8")
             val oReq = Request.Builder()
                 .url("https://www.youtube.com/oembed?url=$encoded&format=json")
                 .header("User-Agent", DESKTOP_UA)
                 .build()
-            client.newCall(oReq).execute().use { r ->
+            shortClient.newCall(oReq).execute().use { r ->
                 if (r.isSuccessful) {
                     val obj = JSONObject(r.body?.string().orEmpty())
                     title = obj.optString("title", title).ifBlank { title }
@@ -308,48 +518,79 @@ object DiyaVideoDownloader {
 
         val options = mutableListOf<VideoQualityOption>()
 
-        // Strategy 1: Cobalt API (produces ready muxed highest-res MP4s when reachable)
-        extractViaCobalt(url, MediaPlatform.YOUTUBE)?.let { cobalt ->
-            options.addAll(cobalt.options)
-        }
+        data class ClientSpec(
+            val name: String,
+            val version: String,
+            val ua: String,
+            val extra: JSONObject.() -> Unit = {},
+        )
 
-        // Strategy 2: YouTube InnerTube player endpoints (ANDROID_VR, IOS, ANDROID)
         val innerTubeClients = listOf(
-            Triple("ANDROID_VR", "1.60.19", "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; Quest 3 Build/SQ3A.220605.009.A1) gzip"),
-            Triple("IOS", "20.10.4", "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)"),
-            Triple("ANDROID", "20.10.38", "com.google.android.youtube/20.10.38 (Linux; U; Android 15) gzip"),
+            ClientSpec(
+                name = "ANDROID_VR",
+                version = "1.60.19",
+                ua = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; Quest 3 Build/SQ3A.220605.009.A1) gzip",
+            ) {
+                put("androidSdkVersion", 32)
+                put("osName", "Android")
+                put("osVersion", "12L")
+                put("deviceMake", "Oculus")
+                put("deviceModel", "Quest 3")
+            },
+            ClientSpec(
+                name = "IOS",
+                version = "20.10.4",
+                ua = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)",
+            ) {
+                put("deviceMake", "Apple")
+                put("deviceModel", "iPhone16,2")
+                put("osName", "iPhone")
+                put("osVersion", "18.3.1.22D72")
+            },
+            ClientSpec(
+                name = "ANDROID",
+                version = "20.10.38",
+                ua = "com.google.android.youtube/20.10.38 (Linux; U; Android 15) gzip",
+            ) {
+                put("androidSdkVersion", 35)
+                put("osName", "Android")
+                put("osVersion", "15")
+            },
+            ClientSpec(
+                name = "MWEB",
+                version = "2.20250115.01.00",
+                ua = MOBILE_UA,
+            ),
         )
 
         var bestAudioUrl: String? = null
         var bestAudioSize = -1L
 
-        for ((clientName, clientVersion, ua) in innerTubeClients) {
-            if (options.count { !it.isAudioOnly && it.qualityScore >= 1080 } >= 2) break
+        for (spec in innerTubeClients) {
+            if (options.count { !it.isAudioOnly && it.qualityScore >= 10800 } >= 2) break
+            val clientObj = JSONObject().apply {
+                put("clientName", spec.name)
+                put("clientVersion", spec.version)
+                put("hl", "en")
+                put("gl", "US")
+                spec.extra(this)
+            }
             val payload = JSONObject().apply {
                 put("videoId", videoId)
-                put(
-                    "context",
-                    JSONObject().put(
-                        "client",
-                        JSONObject().apply {
-                            put("clientName", clientName)
-                            put("clientVersion", clientVersion)
-                            put("hl", "en")
-                            put("gl", "US")
-                        },
-                    ),
-                )
+                put("contentCheckOk", true)
+                put("racyCheckOk", true)
+                put("context", JSONObject().put("client", clientObj))
             }
             val req = Request.Builder()
                 .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
                 .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                .header("User-Agent", ua)
+                .header("User-Agent", spec.ua)
                 .header("Content-Type", "application/json")
                 .header("Origin", "https://www.youtube.com")
                 .build()
 
             runCatching {
-                client.newCall(req).execute().use { resp ->
+                shortClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@use
                     val bodyStr = resp.body?.string().orEmpty()
                     if (bodyStr.isBlank()) return@use
@@ -364,7 +605,6 @@ object DiyaVideoDownloader {
                     val adaptive = sd.optJSONArray("adaptiveFormats") ?: JSONArray()
                     val muxed = sd.optJSONArray("formats") ?: JSONArray()
 
-                    // Find best M4A audio track first so adaptive HD MP4s get paired cleanly via MediaMuxer
                     for (i in 0 until adaptive.length()) {
                         val f = adaptive.optJSONObject(i) ?: continue
                         val mime = f.optString("mimeType").lowercase()
@@ -382,7 +622,7 @@ object DiyaVideoDownloader {
                                     mimeType = "audio/mp4",
                                     downloadUrl = direct,
                                     estimatedBytes = bestAudioSize,
-                                    userAgent = ua,
+                                    userAgent = spec.ua,
                                     isAudioOnly = true,
                                     hasAudioTrack = true,
                                 ),
@@ -391,7 +631,6 @@ object DiyaVideoDownloader {
                         }
                     }
 
-                    // Muxed formats (already contain video + audio)
                     for (i in 0 until muxed.length()) {
                         val f = muxed.optJSONObject(i) ?: continue
                         val direct = f.optString("url")
@@ -404,7 +643,7 @@ object DiyaVideoDownloader {
                         if (height > 0) {
                             options.add(
                                 VideoQualityOption(
-                                    id = "yt_mux_${height}_${fps}",
+                                    id = "yt_mux_${height}_$fps",
                                     label = "${resolutionBadge(height)} MP4",
                                     shortTag = "${height}p",
                                     width = width,
@@ -414,14 +653,13 @@ object DiyaVideoDownloader {
                                     mimeType = mime,
                                     downloadUrl = direct,
                                     estimatedBytes = size,
-                                    userAgent = ua,
+                                    userAgent = spec.ua,
                                     hasAudioTrack = true,
                                 ),
                             )
                         }
                     }
 
-                    // Adaptive MP4 video formats (1080p / 1440p / 2160p / 720p) paired with M4A audio
                     for (i in 0 until adaptive.length()) {
                         val f = adaptive.optJSONObject(i) ?: continue
                         val direct = f.optString("url")
@@ -435,7 +673,7 @@ object DiyaVideoDownloader {
                         if (height >= 360) {
                             options.add(
                                 VideoQualityOption(
-                                    id = "yt_adp_${height}_${fps}",
+                                    id = "yt_adp_${height}_$fps",
                                     label = "${resolutionBadge(height)}${if (fps >= 50) " ${fps}fps" else ""} HD MP4",
                                     shortTag = "${height}p",
                                     width = width,
@@ -446,7 +684,7 @@ object DiyaVideoDownloader {
                                     downloadUrl = direct,
                                     audioMuxUrl = bestAudioUrl,
                                     estimatedBytes = estTotal,
-                                    userAgent = ua,
+                                    userAgent = spec.ua,
                                     hasAudioTrack = bestAudioUrl != null,
                                 ),
                             )
@@ -456,7 +694,6 @@ object DiyaVideoDownloader {
             }
         }
 
-        // Strategy 3: Watch HTML ytInitialPlayerResponse fallback if InnerTube gave nothing
         if (options.isEmpty()) {
             runCatching {
                 val htmlReq = Request.Builder()
@@ -464,7 +701,7 @@ object DiyaVideoDownloader {
                     .header("User-Agent", DESKTOP_UA)
                     .header("Accept-Language", "en-US,en;q=0.9")
                     .build()
-                client.newCall(htmlReq).execute().use { resp ->
+                shortClient.newCall(htmlReq).execute().use { resp ->
                     val html = resp.body?.string().orEmpty()
                     val jsonMatch = Regex("""var\s+ytInitialPlayerResponse\s*=\s*(\{.*?\});""", RegexOption.DOT_MATCHES_ALL)
                         .find(html)?.groupValues?.getOrNull(1)
@@ -517,90 +754,150 @@ object DiyaVideoDownloader {
         var title = "Instagram Reel / Video"
         var author = ""
         var thumb: String? = null
+        val seenUrls = LinkedHashSet<String>()
 
-        extractViaCobalt(url, MediaPlatform.INSTAGRAM)?.let { c ->
-            if (c.title.isNotBlank()) title = c.title
-            thumb = c.thumbnailUrl ?: thumb
-            options.addAll(c.options)
+        val shortcode = extractInstagramShortcode(url)
+        val cleanBase = url.substringBefore('#').substringBefore('?').trimEnd('/')
+
+        val requests = buildList {
+            if (!shortcode.isNullOrBlank()) {
+                add(Triple("https://www.instagram.com/p/$shortcode/embed/captioned/", CRAWLER_UA, false))
+                add(Triple("https://www.instagram.com/reel/$shortcode/embed/captioned/", CRAWLER_UA, false))
+                add(Triple("https://www.instagram.com/p/$shortcode/embed/", MOBILE_UA, false))
+                add(Triple("https://www.instagram.com/p/$shortcode/?__a=1&__d=dis", MOBILE_UA, true))
+                add(
+                    Triple(
+                        "https://www.instagram.com/graphql/query/?query_hash=b3055c01b4b222b8a47dc12b090e4e64&variables=" +
+                            URLEncoder.encode("""{"shortcode":"$shortcode"}""", "UTF-8"),
+                        DESKTOP_UA,
+                        true,
+                    ),
+                )
+            }
+            add(Triple(url, CRAWLER_UA, false))
+            add(Triple(url, WHATSAPP_UA, false))
+            add(Triple(cleanBase, MOBILE_UA, false))
         }
 
-        // Try direct page & embed captioned page
-        val cleanBase = url.substringBefore('?').trimEnd('/')
-        val candidatePages = listOf(
-            url,
-            "$cleanBase/embed/captioned/",
-            "$cleanBase/?__a=1&__d=dis",
-        )
-        for (pageUrl in candidatePages) {
+        fun recordOption(rawVideoUrl: String, w: Int = 0, h: Int = 0, labelHint: String? = null) {
+            val vUrl = unescapeMediaUrl(rawVideoUrl)
+            if (!isAcceptableDirectMp4(vUrl) || !seenUrls.add(vUrl)) return
+            val scoreH = when {
+                h > 0 -> h
+                w >= 1080 -> 1080
+                else -> Regex("""(2160|1440|1080|720|480|360)""").find(vUrl)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 720
+            }
+            val isFrag = vUrl.contains("bytestart=", true) || vUrl.contains("byteend=", true)
+            options.add(
+                VideoQualityOption(
+                    id = "ig_${scoreH}_${options.size}",
+                    label = labelHint ?: if (w > 0 && h > 0) "${resolutionBadge(scoreH)} (${w}x${h})" else "${resolutionBadge(scoreH)} MP4",
+                    shortTag = "${scoreH}p",
+                    width = w,
+                    height = scoreH,
+                    qualityScore = scoreH * 10 + (if (isFrag) -200 else 50),
+                    mimeType = "video/mp4",
+                    downloadUrl = vUrl,
+                    referer = "https://www.instagram.com/",
+                    userAgent = MOBILE_UA,
+                    hasAudioTrack = true,
+                ),
+            )
+        }
+
+        for ((targetUrl, ua, useIgHeaders) in requests) {
+            if (options.any { it.qualityScore >= 7200 }) break
             runCatching {
-                val req = Request.Builder()
-                    .url(pageUrl)
-                    .header("User-Agent", MOBILE_UA)
-                    .header("Accept", "text/html,application/json;q=0.9,*/*;q=0.8")
+                val rb = Request.Builder()
+                    .url(targetUrl)
+                    .header("User-Agent", ua)
+                    .header("Accept", "text/html,application/json,application/xhtml+xml;q=0.9,*/*;q=0.8")
                     .header("Accept-Language", "en-US,en;q=0.9")
-                    .build()
-                client.newCall(req).execute().use { resp ->
+                    .header("Referer", "https://www.instagram.com/")
+                if (useIgHeaders) {
+                    rb.header("X-IG-App-ID", IG_APP_ID)
+                    rb.header("X-Requested-With", "XMLHttpRequest")
+                }
+                shortClient.newCall(rb.build()).execute().use { resp ->
                     val body = resp.body?.string().orEmpty()
                     if (body.isBlank()) return@use
 
-                    val ogTitle = extractMetaContent(body, "og:title")
-                    if (!ogTitle.isNullOrBlank() && title == "Instagram Reel / Video") {
-                        title = ogTitle.substringBefore(" on Instagram").ifBlank { ogTitle }
+                    extractMetaContent(body, "og:title")?.takeIf { it.isNotBlank() }?.let { ogT ->
+                        if (title == "Instagram Reel / Video") {
+                            title = ogT.substringBefore(" on Instagram").ifBlank { ogT }
+                        }
                     }
-                    extractMetaContent(body, "og:image")?.let { if (thumb == null) thumb = it }
-
-                    // Parse video_versions arrays from embedded JSON
-                    val verRegex = Regex(""""url"\s*:\s*"(https?:[^"]+?\.mp4[^"]*)"[^}]*?"width"\s*:\s*(\d+)[^}]*?"height"\s*:\s*(\d+)""")
-                    verRegex.findAll(body).forEachIndexed { idx, m ->
-                        val vUrl = unescapeJsonString(m.groupValues[1])
-                        val w = m.groupValues[2].toIntOrNull() ?: 0
-                        val h = m.groupValues[3].toIntOrNull() ?: 0
-                        if (vUrl.startsWith("http")) {
-                            val heightScore = maxOf(h, if (w >= 1080) 1080 else w)
-                            options.add(
-                                VideoQualityOption(
-                                    id = "ig_ver_${heightScore}_$idx",
-                                    label = if (heightScore > 0) "${resolutionBadge(heightScore)} (${w}x${h})" else "HD Instagram MP4",
-                                    shortTag = if (heightScore > 0) "${heightScore}p" else "HD",
-                                    width = w,
-                                    height = h,
-                                    qualityScore = (heightScore.takeIf { it > 0 } ?: 720) * 10,
-                                    mimeType = "video/mp4",
-                                    downloadUrl = vUrl,
-                                    referer = "https://www.instagram.com/",
-                                    hasAudioTrack = true,
-                                ),
-                            )
+                    extractMetaContent(body, "og:image")?.takeIf { it.startsWith("http") }?.let {
+                        if (thumb == null) thumb = it
+                    }
+                    if (author.isBlank()) {
+                        Regex(""""username"\s*:\s*"([^"]{1,40})"""").find(body)?.groupValues?.getOrNull(1)?.let {
+                            author = "@$it"
                         }
                     }
 
-                    // Fallback single video_url / og:video
-                    val singleVideo = extractMetaContent(body, "og:video:secure_url")
-                        ?: extractMetaContent(body, "og:video")
-                        ?: Regex(""""video_url"\s*:\s*"(https?:[^"]+)"""").find(body)?.groupValues?.getOrNull(1)?.let(::unescapeJsonString)
-                    if (!singleVideo.isNullOrBlank()) {
-                        options.add(
-                            VideoQualityOption(
-                                id = "ig_direct_${options.size}",
-                                label = "Original Quality MP4",
-                                shortTag = "HD",
-                                height = 1080,
-                                qualityScore = 10800,
-                                mimeType = "video/mp4",
-                                downloadUrl = singleVideo,
-                                referer = "https://www.instagram.com/",
-                                hasAudioTrack = true,
-                            ),
-                        )
+                    // 1. Order-independent video_versions array parsing
+                    val unescaped = unescapeMediaUrl(body)
+                    Regex(""""video_versions"\s*:\s*(\[[^\]]{10,8000}\])""")
+                        .findAll(unescaped)
+                        .forEach { m ->
+                            runCatching {
+                                val arr = JSONArray(m.groupValues[1])
+                                for (i in 0 until arr.length()) {
+                                    val obj = arr.optJSONObject(i) ?: continue
+                                    val vUrl = obj.optString("url")
+                                    val w = obj.optInt("width", 0)
+                                    val h = obj.optInt("height", 0)
+                                    if (vUrl.startsWith("http")) recordOption(vUrl, w, h)
+                                }
+                            }
+                        }
+
+                    // 2. JSON object fallback when endpoint returns clean JSON (graphql / __a=1)
+                    if (body.trimStart().startsWith("{")) {
+                        runCatching {
+                            val root = JSONObject(body)
+                            val media = root.optJSONObject("data")?.optJSONObject("shortcode_media")
+                                ?: root.optJSONObject("graphql")?.optJSONObject("shortcode_media")
+                                ?: root.optJSONArray("items")?.optJSONObject(0)
+                            if (media != null) {
+                                media.optString("display_url").takeIf { it.startsWith("http") }?.let {
+                                    if (thumb == null) thumb = it
+                                }
+                                val caption = media.optJSONObject("edge_media_to_caption")
+                                    ?.optJSONArray("edges")?.optJSONObject(0)
+                                    ?.optJSONObject("node")?.optString("text")
+                                    ?: media.optJSONObject("caption")?.optString("text")
+                                if (!caption.isNullOrBlank() && title == "Instagram Reel / Video") {
+                                    title = caption.take(80)
+                                }
+                                media.optString("video_url").takeIf { it.startsWith("http") }?.let {
+                                    recordOption(it, 1080, 1920, "1080p Original MP4")
+                                }
+                                val vv = media.optJSONArray("video_versions")
+                                if (vv != null) {
+                                    for (i in 0 until vv.length()) {
+                                        val item = vv.optJSONObject(i) ?: continue
+                                        recordOption(item.optString("url"), item.optInt("width", 0), item.optInt("height", 0))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. Extract any remaining escaped/embedded MP4 URLs (contextJSON, gql_data, og:video, <video>)
+                    extractAllMp4Urls(body).forEach { cand ->
+                        recordOption(cand)
                     }
                 }
             }
         }
 
+        val normalized = if (!shortcode.isNullOrBlank()) "https://www.instagram.com/reel/$shortcode/" else url
         return if (options.isNotEmpty()) {
             VideoAnalysisResult(
                 originalUrl = url,
-                normalizedUrl = url,
+                normalizedUrl = normalized,
                 platform = MediaPlatform.INSTAGRAM,
                 title = title,
                 author = author,
@@ -616,93 +913,81 @@ object DiyaVideoDownloader {
         val options = mutableListOf<VideoQualityOption>()
         var title = "Facebook Video"
         var thumb: String? = null
+        val seen = LinkedHashSet<String>()
 
-        extractViaCobalt(url, MediaPlatform.FACEBOOK)?.let { c ->
-            if (c.title.isNotBlank()) title = c.title
-            thumb = c.thumbnailUrl ?: thumb
-            options.addAll(c.options)
+        val encoded = URLEncoder.encode(url, "UTF-8")
+        val mobileUrl = url.replace(Regex("""https?://(?:www\.|web\.)?facebook\.com"""), "https://m.facebook.com")
+        val mbasicUrl = url.replace(Regex("""https?://(?:www\.|web\.|m\.)?facebook\.com"""), "https://mbasic.facebook.com")
+
+        val candidates = listOf(
+            "https://www.facebook.com/plugins/video.php?href=$encoded&show_text=false" to CRAWLER_UA,
+            url to CRAWLER_UA,
+            url to DESKTOP_UA,
+            mobileUrl to MOBILE_UA,
+            mbasicUrl to CRAWLER_UA,
+        )
+
+        fun addFbOption(rawUrl: String, height: Int, label: String, score: Int) {
+            val clean = unescapeMediaUrl(rawUrl)
+            if (!isAcceptableDirectMp4(clean) || !seen.add(clean)) return
+            options.add(
+                VideoQualityOption(
+                    id = "fb_${height}_${options.size}",
+                    label = label,
+                    shortTag = if (height >= 720) "HD" else "${height}p",
+                    height = height,
+                    qualityScore = score,
+                    mimeType = "video/mp4",
+                    downloadUrl = clean,
+                    referer = "https://www.facebook.com/",
+                    userAgent = DESKTOP_UA,
+                    hasAudioTrack = true,
+                ),
+            )
         }
 
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", DESKTOP_UA)
-            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-            .header("Accept-Language", "en-US,en;q=0.9")
-            .header("Sec-Fetch-Site", "none")
-            .build()
+        val hdKeys = listOf("playable_url_quality_hd", "browser_native_hd_url", "hd_src_no_ratelimit", "hd_src")
+        val sdKeys = listOf("playable_url", "browser_native_sd_url", "sd_src_no_ratelimit", "sd_src")
 
-        runCatching {
-            client.newCall(req).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
-                if (body.isBlank()) return@use
+        for ((targetUrl, ua) in candidates) {
+            if (options.any { it.height >= 1080 }) break
+            runCatching {
+                val req = Request.Builder()
+                    .url(targetUrl)
+                    .header("User-Agent", ua)
+                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    .header("Accept-Language", "en-US,en;q=0.9")
+                    .header("Sec-Fetch-Site", "none")
+                    .build()
+                shortClient.newCall(req).execute().use { resp ->
+                    val body = resp.body?.string().orEmpty()
+                    if (body.isBlank()) return@use
 
-                extractMetaContent(body, "og:title")?.let { if (it.isNotBlank()) title = it }
-                extractMetaContent(body, "og:image")?.let { if (thumb == null) thumb = it }
-
-                val hdKeys = listOf(
-                    "playable_url_quality_hd",
-                    "browser_native_hd_url",
-                    "hd_src_no_ratelimit",
-                    "hd_src",
-                )
-                val sdKeys = listOf(
-                    "playable_url",
-                    "browser_native_sd_url",
-                    "sd_src_no_ratelimit",
-                    "sd_src",
-                )
-
-                hdKeys.forEachIndexed { idx, key ->
-                    val match = Regex(""""$key"\s*:\s*"(https?:[^"]+)"""").find(body)?.groupValues?.getOrNull(1)
-                    if (!match.isNullOrBlank()) {
-                        options.add(
-                            VideoQualityOption(
-                                id = "fb_hd_$idx",
-                                label = "1080p / HD Quality MP4",
-                                shortTag = "HD",
-                                height = 1080,
-                                qualityScore = 10800,
-                                mimeType = "video/mp4",
-                                downloadUrl = unescapeJsonString(match),
-                                referer = "https://www.facebook.com/",
-                                hasAudioTrack = true,
-                            ),
-                        )
+                    extractMetaContent(body, "og:title")?.takeIf { it.isNotBlank() }?.let {
+                        if (title == "Facebook Video") title = it
                     }
-                }
-                sdKeys.forEachIndexed { idx, key ->
-                    val match = Regex(""""$key"\s*:\s*"(https?:[^"]+)"""").find(body)?.groupValues?.getOrNull(1)
-                    if (!match.isNullOrBlank()) {
-                        options.add(
-                            VideoQualityOption(
-                                id = "fb_sd_$idx",
-                                label = "480p Standard MP4",
-                                shortTag = "480p",
-                                height = 480,
-                                qualityScore = 4800,
-                                mimeType = "video/mp4",
-                                downloadUrl = unescapeJsonString(match),
-                                referer = "https://www.facebook.com/",
-                                hasAudioTrack = true,
-                            ),
-                        )
+                    extractMetaContent(body, "og:image")?.takeIf { it.startsWith("http") }?.let {
+                        if (thumb == null) thumb = it
                     }
-                }
-                val ogVid = extractMetaContent(body, "og:video:secure_url") ?: extractMetaContent(body, "og:video")
-                if (!ogVid.isNullOrBlank()) {
-                    options.add(
-                        VideoQualityOption(
-                            id = "fb_og",
-                            label = "HD Facebook Video MP4",
-                            shortTag = "HD",
-                            height = 720,
-                            qualityScore = 7200,
-                            mimeType = "video/mp4",
-                            downloadUrl = ogVid,
-                            referer = "https://www.facebook.com/",
-                            hasAudioTrack = true,
-                        ),
-                    )
+
+                    val decoded = unescapeMediaUrl(body)
+                    for (src in listOf(body, decoded)) {
+                        hdKeys.forEach { key ->
+                            Regex(""""$key"\s*:\s*"(https?:[^"]+)"""").findAll(src).forEach { m ->
+                                addFbOption(m.groupValues[1], 1080, "1080p / HD Quality MP4", 10850)
+                            }
+                        }
+                        sdKeys.forEach { key ->
+                            Regex(""""$key"\s*:\s*"(https?:[^"]+)"""").findAll(src).forEach { m ->
+                                addFbOption(m.groupValues[1], 480, "480p Standard MP4", 4800)
+                            }
+                        }
+                    }
+
+                    extractAllMp4Urls(body).forEach { mp4 ->
+                        val h = if (mp4.contains("hd", true)) 720 else 480
+                        addFbOption(mp4, h, "${resolutionBadge(h)} MP4", h * 10)
+                    }
                 }
             }
         }
@@ -734,70 +1019,96 @@ object DiyaVideoDownloader {
                 .url("https://www.tikwm.com/api/?url=$encoded&hd=1")
                 .header("User-Agent", DESKTOP_UA)
                 .build()
-            client.newCall(req).execute().use { resp ->
-                if (resp.isSuccessful) {
-                    val root = JSONObject(resp.body?.string().orEmpty())
-                    val data = root.optJSONObject("data")
-                    if (data != null) {
-                        data.optString("title").takeIf { it.isNotBlank() }?.let { title = it }
-                        data.optJSONObject("author")?.optString("nickname")?.takeIf { it.isNotBlank() }?.let { author = it }
-                        durationSec = data.optLong("duration", 0L)
-                        data.optString("cover").takeIf { it.isNotBlank() }?.let { thumb = it }
+            shortClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use
+                val root = JSONObject(resp.body?.string().orEmpty())
+                val data = root.optJSONObject("data") ?: return@use
 
-                        data.optString("hdplay").takeIf { it.startsWith("http") }?.let { hd ->
+                data.optString("title").takeIf { it.isNotBlank() }?.let { title = it }
+                data.optJSONObject("author")?.optString("nickname")?.takeIf { it.isNotBlank() }?.let { author = it }
+                durationSec = data.optLong("duration", 0L)
+                data.optString("cover").takeIf { it.isNotBlank() }?.let { thumb = normalizeTikWmUrl(it) }
+
+                data.optString("hdplay").takeIf { it.isNotBlank() }?.let(::normalizeTikWmUrl)?.takeIf { it.startsWith("http") }?.let { hd ->
+                    options.add(
+                        VideoQualityOption(
+                            id = "tt_hd",
+                            label = "1080p HD (No Watermark)",
+                            shortTag = "1080p",
+                            height = 1080,
+                            qualityScore = 10800,
+                            mimeType = "video/mp4",
+                            downloadUrl = hd,
+                            estimatedBytes = data.optLong("hd_size", -1L),
+                            hasAudioTrack = true,
+                        ),
+                    )
+                }
+                data.optString("play").takeIf { it.isNotBlank() }?.let(::normalizeTikWmUrl)?.takeIf { it.startsWith("http") }?.let { sd ->
+                    options.add(
+                        VideoQualityOption(
+                            id = "tt_sd",
+                            label = "720p Standard (No Watermark)",
+                            shortTag = "720p",
+                            height = 720,
+                            qualityScore = 7200,
+                            mimeType = "video/mp4",
+                            downloadUrl = sd,
+                            estimatedBytes = data.optLong("size", -1L),
+                            hasAudioTrack = true,
+                        ),
+                    )
+                }
+                data.optString("music").takeIf { it.isNotBlank() }?.let(::normalizeTikWmUrl)?.takeIf { it.startsWith("http") }?.let { mp3 ->
+                    options.add(
+                        VideoQualityOption(
+                            id = "tt_audio",
+                            label = "Audio Only (MP3)",
+                            shortTag = "MP3",
+                            qualityScore = 320,
+                            mimeType = "audio/mpeg",
+                            downloadUrl = mp3,
+                            isAudioOnly = true,
+                            hasAudioTrack = true,
+                        ),
+                    )
+                }
+            }
+        }
+
+        // Fallback: HTML __UNIVERSAL_DATA_FOR_REHYDRATION__ / og:video
+        if (options.isEmpty()) {
+            for (ua in listOf(MOBILE_UA, CRAWLER_UA)) {
+                if (options.isNotEmpty()) break
+                runCatching {
+                    val req = Request.Builder()
+                        .url(url)
+                        .header("User-Agent", ua)
+                        .header("Accept", "text/html,*/*;q=0.8")
+                        .build()
+                    shortClient.newCall(req).execute().use { resp ->
+                        val html = resp.body?.string().orEmpty()
+                        if (html.isBlank()) return@use
+                        extractMetaContent(html, "og:title")?.takeIf { it.isNotBlank() }?.let { title = it }
+                        extractMetaContent(html, "og:image")?.takeIf { it.startsWith("http") }?.let { thumb = it }
+                        extractAllMp4Urls(html).forEachIndexed { idx, mp4 ->
                             options.add(
                                 VideoQualityOption(
-                                    id = "tt_hd",
-                                    label = "1080p HD (No Watermark)",
-                                    shortTag = "1080p",
-                                    height = 1080,
-                                    qualityScore = 10800,
-                                    mimeType = "video/mp4",
-                                    downloadUrl = hd,
-                                    estimatedBytes = data.optLong("hd_size", -1L),
-                                    hasAudioTrack = true,
-                                ),
-                            )
-                        }
-                        data.optString("play").takeIf { it.startsWith("http") }?.let { sd ->
-                            options.add(
-                                VideoQualityOption(
-                                    id = "tt_sd",
-                                    label = "720p Standard (No Watermark)",
+                                    id = "tt_html_$idx",
+                                    label = "720p TikTok MP4",
                                     shortTag = "720p",
                                     height = 720,
-                                    qualityScore = 7200,
+                                    qualityScore = 7200 - idx,
                                     mimeType = "video/mp4",
-                                    downloadUrl = sd,
-                                    estimatedBytes = data.optLong("size", -1L),
-                                    hasAudioTrack = true,
-                                ),
-                            )
-                        }
-                        data.optString("music").takeIf { it.startsWith("http") }?.let { mp3 ->
-                            options.add(
-                                VideoQualityOption(
-                                    id = "tt_audio",
-                                    label = "Audio Only (MP3)",
-                                    shortTag = "MP3",
-                                    qualityScore = 320,
-                                    mimeType = "audio/mpeg",
-                                    downloadUrl = mp3,
-                                    isAudioOnly = true,
+                                    downloadUrl = mp4,
+                                    referer = "https://www.tiktok.com/",
+                                    userAgent = ua,
                                     hasAudioTrack = true,
                                 ),
                             )
                         }
                     }
                 }
-            }
-        }
-
-        if (options.isEmpty()) {
-            extractViaCobalt(url, MediaPlatform.TIKTOK)?.let { c ->
-                options.addAll(c.options)
-                thumb = c.thumbnailUrl ?: thumb
-                if (c.title.isNotBlank()) title = c.title
             }
         }
 
@@ -825,15 +1136,16 @@ object DiyaVideoDownloader {
 
         val pathPart = runCatching { Uri.parse(url).path.orEmpty() }.getOrDefault("")
         if (pathPart.contains("/status/")) {
+            // fxtwitter first (reliable HTTP 200), vxtwitter as secondary fallback
             val apiEndpoints = listOf(
-                "https://api.vxtwitter.com$pathPart",
                 "https://api.fxtwitter.com$pathPart",
+                "https://api.vxtwitter.com$pathPart",
             )
             for (endpoint in apiEndpoints) {
                 if (options.isNotEmpty()) break
                 runCatching {
                     val req = Request.Builder().url(endpoint).header("User-Agent", DESKTOP_UA).build()
-                    client.newCall(req).execute().use { resp ->
+                    shortClient.newCall(req).execute().use { resp ->
                         if (!resp.isSuccessful) return@use
                         val root = JSONObject(resp.body?.string().orEmpty())
                         val text = root.optString("text").ifBlank {
@@ -842,35 +1154,6 @@ object DiyaVideoDownloader {
                         if (text.isNotBlank()) title = text.take(80)
                         author = root.optString("user_name").ifBlank {
                             root.optJSONObject("tweet")?.optJSONObject("author")?.optString("name").orEmpty()
-                        }
-
-                        // vxtwitter format
-                        val mediaExt = root.optJSONArray("media_extended")
-                        if (mediaExt != null) {
-                            for (i in 0 until mediaExt.length()) {
-                                val m = mediaExt.optJSONObject(i) ?: continue
-                                val mUrl = m.optString("url")
-                                val type = m.optString("type")
-                                if (type == "video" && mUrl.startsWith("http")) {
-                                    thumb = thumb ?: m.optString("thumbnail_url").takeIf { it.isNotBlank() }
-                                    val sizeObj = m.optJSONObject("size")
-                                    val h = sizeObj?.optInt("height", 720) ?: 720
-                                    val w = sizeObj?.optInt("width", 1280) ?: 1280
-                                    options.add(
-                                        VideoQualityOption(
-                                            id = "x_vx_$i",
-                                            label = "${resolutionBadge(h)} MP4",
-                                            shortTag = "${h}p",
-                                            width = w,
-                                            height = h,
-                                            qualityScore = h * 10,
-                                            mimeType = "video/mp4",
-                                            downloadUrl = mUrl,
-                                            hasAudioTrack = true,
-                                        ),
-                                    )
-                                }
-                            }
                         }
 
                         // fxtwitter multiple resolution variants
@@ -895,7 +1178,7 @@ object DiyaVideoDownloader {
                                             options.add(
                                                 VideoQualityOption(
                                                     id = "x_fx_${i}_$j",
-                                                    label = "${resolutionBadge(h)} (${w}x${h})",
+                                                    label = if (w > 0) "${resolutionBadge(h)} (${w}x${h})" else "${resolutionBadge(h)} MP4",
                                                     shortTag = "${h}p",
                                                     width = w,
                                                     height = h,
@@ -907,17 +1190,58 @@ object DiyaVideoDownloader {
                                             )
                                         }
                                     }
+                                } else {
+                                    v.optString("url").takeIf { it.startsWith("http") && it.contains(".mp4", true) }?.let { direct ->
+                                        val h = v.optInt("height", 720)
+                                        val w = v.optInt("width", 1280)
+                                        options.add(
+                                            VideoQualityOption(
+                                                id = "x_fx_dir_$i",
+                                                label = "${resolutionBadge(h)} MP4",
+                                                shortTag = "${h}p",
+                                                width = w,
+                                                height = h,
+                                                qualityScore = h * 10,
+                                                mimeType = "video/mp4",
+                                                downloadUrl = direct,
+                                                hasAudioTrack = true,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // vxtwitter format fallback
+                        val mediaExt = root.optJSONArray("media_extended")
+                        if (mediaExt != null) {
+                            for (i in 0 until mediaExt.length()) {
+                                val m = mediaExt.optJSONObject(i) ?: continue
+                                val mUrl = m.optString("url")
+                                val type = m.optString("type")
+                                if ((type == "video" || type == "gif") && mUrl.startsWith("http")) {
+                                    thumb = thumb ?: m.optString("thumbnail_url").takeIf { it.isNotBlank() }
+                                    val sizeObj = m.optJSONObject("size")
+                                    val h = sizeObj?.optInt("height", 720) ?: 720
+                                    val w = sizeObj?.optInt("width", 1280) ?: 1280
+                                    options.add(
+                                        VideoQualityOption(
+                                            id = "x_vx_$i",
+                                            label = "${resolutionBadge(h)} MP4",
+                                            shortTag = "${h}p",
+                                            width = w,
+                                            height = h,
+                                            qualityScore = h * 10,
+                                            mimeType = "video/mp4",
+                                            downloadUrl = mUrl,
+                                            hasAudioTrack = true,
+                                        ),
+                                    )
                                 }
                             }
                         }
                     }
                 }
-            }
-        }
-
-        if (options.isEmpty()) {
-            extractViaCobalt(url, MediaPlatform.X_TWITTER)?.let { c ->
-                options.addAll(c.options)
             }
         }
 
@@ -942,32 +1266,47 @@ object DiyaVideoDownloader {
         var author = ""
         var thumb: String? = null
 
-        runCatching {
-            val headReq = Request.Builder().url(url).header("User-Agent", DESKTOP_UA).build()
-            val resolvedUrl = client.newCall(headReq).execute().use { it.request.url.toString() }
-            val jsonUrl = resolvedUrl.substringBefore('?').trimEnd('/') + ".json"
-            val req = Request.Builder().url(jsonUrl).header("User-Agent", DESKTOP_UA).build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use
-                val arr = JSONArray(resp.body?.string().orEmpty())
-                val postData = arr.optJSONObject(0)
-                    ?.optJSONObject("data")
-                    ?.optJSONArray("children")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("data") ?: return@use
+        val cleanBase = url.substringBefore('?').trimEnd('/')
+        val jsonCandidates = listOf(
+            "$cleanBase.json?raw_json=1",
+            cleanBase.replace("www.reddit.com", "old.reddit.com") + ".json?raw_json=1",
+        ).distinct()
 
-                title = postData.optString("title", title).ifBlank { title }
-                author = postData.optString("author", "")
-                thumb = postData.optString("thumbnail").takeIf { it.startsWith("http") }
+        for (jsonUrl in jsonCandidates) {
+            if (options.isNotEmpty()) break
+            runCatching {
+                val req = Request.Builder()
+                    .url(jsonUrl)
+                    .header("User-Agent", REDDIT_UA)
+                    .header("Accept", "application/json")
+                    .build()
+                shortClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    val arr = JSONArray(resp.body?.string().orEmpty())
+                    val postData = arr.optJSONObject(0)
+                        ?.optJSONObject("data")
+                        ?.optJSONArray("children")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("data") ?: return@use
 
-                val rv = postData.optJSONObject("secure_media")?.optJSONObject("reddit_video")
-                    ?: postData.optJSONObject("media")?.optJSONObject("reddit_video")
-                if (rv != null) {
+                    title = postData.optString("title", title).ifBlank { title }
+                    author = postData.optString("author", "")
+                    thumb = postData.optString("thumbnail").takeIf { it.startsWith("http") }
+
+                    val rv = postData.optJSONObject("secure_media")?.optJSONObject("reddit_video")
+                        ?: postData.optJSONObject("media")?.optJSONObject("reddit_video")
+                        ?: postData.optJSONArray("crosspost_parent_list")?.optJSONObject(0)
+                            ?.optJSONObject("secure_media")?.optJSONObject("reddit_video")
+                        ?: return@use
+
                     val fallback = rv.optString("fallback_url").substringBefore('?')
                     val baseDir = fallback.substringBeforeLast('/')
-                    val audioUrl = "$baseDir/DASH_AUDIO_128.mp4".let { candidate ->
-                        if (headExists(candidate)) candidate else "$baseDir/DASH_audio.mp4".takeIf(::headExists)
-                    }
+                    val audioUrl = listOf(
+                        "$baseDir/DASH_AUDIO_128.mp4",
+                        "$baseDir/DASH_AUDIO_64.mp4",
+                        "$baseDir/DASH_audio.mp4",
+                    ).firstOrNull(::headExists)
+
                     val maxH = rv.optInt("height", 720)
                     listOf(1080, 720, 480, 360).filter { it <= maxOf(maxH, 720) }.forEach { h ->
                         val cand = if (h == maxH && fallback.contains("DASH_")) fallback else "$baseDir/DASH_$h.mp4"
@@ -984,6 +1323,7 @@ object DiyaVideoDownloader {
                                     downloadUrl = cand,
                                     audioMuxUrl = audioUrl,
                                     estimatedBytes = size,
+                                    userAgent = REDDIT_UA,
                                     hasAudioTrack = audioUrl != null,
                                 ),
                             )
@@ -1022,7 +1362,7 @@ object DiyaVideoDownloader {
                 .header("User-Agent", DESKTOP_UA)
                 .header("Referer", "https://vimeo.com/")
                 .build()
-            client.newCall(req).execute().use { resp ->
+            shortClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@use
                 val root = JSONObject(resp.body?.string().orEmpty())
                 val videoObj = root.optJSONObject("video")
@@ -1073,113 +1413,205 @@ object DiyaVideoDownloader {
         }
     }
 
-    private fun extractViaCobalt(url: String, platform: MediaPlatform): VideoAnalysisResult? {
-        val instances = listOf(
-            "https://api.cobalt.tools/",
-        )
-        val presets = listOf(
-            Triple("max", "Highest Available Quality", 21600),
-            Triple("1080", "1080p Full HD MP4", 10800),
-            Triple("720", "720p HD MP4", 7200),
-            Triple("audio", "Audio Only (MP3)", 320),
-        )
-        val found = mutableListOf<VideoQualityOption>()
+    private fun extractThreads(url: String): VideoAnalysisResult? {
+        val options = mutableListOf<VideoQualityOption>()
+        var title = "Threads Video"
+        var thumb: String? = null
+        val seen = LinkedHashSet<String>()
 
-        for (endpoint in instances) {
-            for ((qVal, label, score) in presets) {
-                val payload = JSONObject().apply {
-                    put("url", url)
-                    if (qVal == "audio") {
-                        put("downloadMode", "audio")
-                        put("audioFormat", "mp3")
-                    } else {
-                        put("videoQuality", qVal)
-                        put("filenameStyle", "pretty")
-                    }
-                }
+        for (ua in listOf(CRAWLER_UA, WHATSAPP_UA, MOBILE_UA)) {
+            if (options.isNotEmpty()) break
+            runCatching {
                 val req = Request.Builder()
-                    .url(endpoint)
-                    .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                    .header("Accept", "application/json")
-                    .header("Content-Type", "application/json")
-                    .header("User-Agent", DESKTOP_UA)
+                    .url(url)
+                    .header("User-Agent", ua)
+                    .header("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
+                    .header("Accept-Language", "en-US,en;q=0.9")
                     .build()
+                shortClient.newCall(req).execute().use { resp ->
+                    val body = resp.body?.string().orEmpty()
+                    if (body.isBlank()) return@use
+                    extractMetaContent(body, "og:title")?.takeIf { it.isNotBlank() }?.let { title = it }
+                    extractMetaContent(body, "og:image")?.takeIf { it.startsWith("http") }?.let { thumb = it }
 
-                val hit = runCatching {
-                    client.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) return@use false
-                        val obj = JSONObject(resp.body?.string().orEmpty())
-                        val status = obj.optString("status")
-                        when (status) {
-                            "tunnel", "redirect" -> {
-                                val dlUrl = obj.optString("url")
-                                if (dlUrl.startsWith("http")) {
-                                    val isAudio = qVal == "audio"
-                                    val tag = when (qVal) {
-                                        "max" -> "MAX"
-                                        "audio" -> "MP3"
-                                        else -> "${qVal}p"
-                                    }
-                                    found.add(
-                                        VideoQualityOption(
-                                            id = "cobalt_$qVal",
-                                            label = label,
-                                            shortTag = tag,
-                                            height = qVal.toIntOrNull() ?: if (qVal == "max") 2160 else 0,
-                                            qualityScore = score,
-                                            mimeType = if (isAudio) "audio/mpeg" else "video/mp4",
-                                            downloadUrl = dlUrl,
-                                            isAudioOnly = isAudio,
-                                            hasAudioTrack = true,
-                                        ),
-                                    )
-                                    true
-                                } else {
-                                    false
-                                }
-                            }
-                            "picker" -> {
-                                val picker = obj.optJSONArray("picker") ?: JSONArray()
-                                var added = false
-                                for (i in 0 until picker.length()) {
-                                    val item = picker.optJSONObject(i) ?: continue
-                                    val itemUrl = item.optString("url")
-                                    val itemType = item.optString("type")
-                                    if (itemUrl.startsWith("http") && (itemType == "video" || itemType.isBlank())) {
-                                        found.add(
-                                            VideoQualityOption(
-                                                id = "cobalt_pick_$i",
-                                                label = "Video Clip ${i + 1} (Best HD)",
-                                                shortTag = "HD",
-                                                height = 1080,
-                                                qualityScore = 10800 - i,
-                                                mimeType = "video/mp4",
-                                                downloadUrl = itemUrl,
-                                                hasAudioTrack = true,
-                                            ),
-                                        )
-                                        added = true
-                                    }
-                                }
-                                added
-                            }
-                            else -> false
+                    extractAllMp4Urls(body).forEachIndexed { idx, mp4 ->
+                        if (seen.add(mp4)) {
+                            options.add(
+                                VideoQualityOption(
+                                    id = "th_$idx",
+                                    label = "HD Threads MP4",
+                                    shortTag = "HD",
+                                    height = 1080,
+                                    qualityScore = 10800 - idx,
+                                    mimeType = "video/mp4",
+                                    downloadUrl = mp4,
+                                    referer = "https://www.threads.net/",
+                                    userAgent = MOBILE_UA,
+                                    hasAudioTrack = true,
+                                ),
+                            )
                         }
                     }
-                }.getOrDefault(false)
-
-                if (!hit && qVal == "max") break
+                }
             }
-            if (found.isNotEmpty()) break
         }
 
-        return if (found.isNotEmpty()) {
+        return if (options.isNotEmpty()) {
             VideoAnalysisResult(
                 originalUrl = url,
                 normalizedUrl = url,
-                platform = platform,
-                title = "${platform.displayName} Video",
-                options = found,
+                platform = MediaPlatform.THREADS,
+                title = title,
+                thumbnailUrl = thumb,
+                options = options,
+            )
+        } else {
+            null
+        }
+    }
+
+    private fun extractPinterest(url: String): VideoAnalysisResult? {
+        val options = mutableListOf<VideoQualityOption>()
+        var title = "Pinterest Video"
+        var thumb: String? = null
+        val seen = LinkedHashSet<String>()
+
+        for (ua in listOf(CRAWLER_UA, DESKTOP_UA)) {
+            if (options.isNotEmpty()) break
+            runCatching {
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", ua)
+                    .header("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
+                    .build()
+                shortClient.newCall(req).execute().use { resp ->
+                    val body = resp.body?.string().orEmpty()
+                    if (body.isBlank()) return@use
+                    extractMetaContent(body, "og:title")?.takeIf { it.isNotBlank() }?.let { title = it }
+                    extractMetaContent(body, "og:image")?.takeIf { it.startsWith("http") }?.let { thumb = it }
+
+                    val decoded = unescapeMediaUrl(body)
+                    // Extract structured video_list MP4 entries first (e.g. V_720P, V_1080P)
+                    Regex("""https?://v\d*\.pinimg\.com/videos/[^\s"'<>\\]+?\.mp4""", RegexOption.IGNORE_CASE)
+                        .findAll(decoded)
+                        .forEachIndexed { idx, m ->
+                            val vUrl = unescapeMediaUrl(m.value)
+                            if (seen.add(vUrl)) {
+                                val h = Regex("""(\d{3,4})p""", RegexOption.IGNORE_CASE).find(vUrl)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 720
+                                options.add(
+                                    VideoQualityOption(
+                                        id = "pin_${h}_$idx",
+                                        label = "${resolutionBadge(h)} MP4",
+                                        shortTag = "${h}p",
+                                        height = h,
+                                        qualityScore = h * 10,
+                                        mimeType = "video/mp4",
+                                        downloadUrl = vUrl,
+                                        referer = "https://www.pinterest.com/",
+                                        hasAudioTrack = true,
+                                    ),
+                                )
+                            }
+                        }
+
+                    if (options.isEmpty()) {
+                        extractAllMp4Urls(body).forEachIndexed { idx, mp4 ->
+                            if (seen.add(mp4)) {
+                                options.add(
+                                    VideoQualityOption(
+                                        id = "pin_gen_$idx",
+                                        label = "HD Pinterest MP4",
+                                        shortTag = "HD",
+                                        height = 720,
+                                        qualityScore = 7200 - idx,
+                                        mimeType = "video/mp4",
+                                        downloadUrl = mp4,
+                                        referer = "https://www.pinterest.com/",
+                                        hasAudioTrack = true,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return if (options.isNotEmpty()) {
+            VideoAnalysisResult(
+                originalUrl = url,
+                normalizedUrl = url,
+                platform = MediaPlatform.PINTEREST,
+                title = title,
+                thumbnailUrl = thumb,
+                options = options,
+            )
+        } else {
+            null
+        }
+    }
+
+    private fun extractDailymotion(url: String): VideoAnalysisResult? {
+        val vidId = extractDailymotionVideoId(url) ?: return null
+        val options = mutableListOf<VideoQualityOption>()
+        var title = "Dailymotion Video"
+        var author = ""
+        var durationSec = 0L
+        var thumb: String? = null
+
+        runCatching {
+            val req = Request.Builder()
+                .url("https://www.dailymotion.com/player/metadata/video/$vidId")
+                .header("User-Agent", DESKTOP_UA)
+                .build()
+            shortClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use
+                val root = JSONObject(resp.body?.string().orEmpty())
+                root.optString("title").takeIf { it.isNotBlank() }?.let { title = it }
+                root.optJSONObject("owner")?.optString("screenname")?.takeIf { it.isNotBlank() }?.let { author = it }
+                durationSec = root.optLong("duration", 0L)
+                root.optString("thumbnail_url").takeIf { it.startsWith("http") }?.let { thumb = it }
+
+                val qualities = root.optJSONObject("qualities") ?: return@use
+                val keys = qualities.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val h = k.toIntOrNull() ?: continue
+                    val arr = qualities.optJSONArray(k) ?: continue
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val type = item.optString("type")
+                        val dlUrl = item.optString("url")
+                        if (type.contains("mp4", true) && dlUrl.startsWith("http")) {
+                            options.add(
+                                VideoQualityOption(
+                                    id = "dm_$h",
+                                    label = "${resolutionBadge(h)} MP4",
+                                    shortTag = "${h}p",
+                                    height = h,
+                                    qualityScore = h * 10,
+                                    mimeType = "video/mp4",
+                                    downloadUrl = dlUrl,
+                                    referer = "https://www.dailymotion.com/",
+                                    hasAudioTrack = true,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        return if (options.isNotEmpty()) {
+            VideoAnalysisResult(
+                originalUrl = url,
+                normalizedUrl = url,
+                platform = MediaPlatform.WEB_VIDEO,
+                title = title,
+                author = author,
+                durationSec = durationSec,
+                thumbnailUrl = thumb,
+                options = options,
             )
         } else {
             null
@@ -1191,57 +1623,50 @@ object DiyaVideoDownloader {
         var title = "${platform.displayName} Video"
         var author = ""
         var thumb: String? = null
+        val seen = LinkedHashSet<String>()
 
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", DESKTOP_UA)
-            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-            .build()
+        for (ua in listOf(DESKTOP_UA, CRAWLER_UA)) {
+            if (options.isNotEmpty()) break
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", ua)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .build()
 
-        runCatching {
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use
-                val html = resp.body?.string().orEmpty()
-                if (html.isBlank()) return@use
+            runCatching {
+                shortClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    val html = resp.body?.string().orEmpty()
+                    if (html.isBlank()) return@use
 
-                extractMetaContent(html, "og:title")?.let { if (it.isNotBlank()) title = it }
-                if (title == "${platform.displayName} Video") {
-                    Regex("""<title[^>]*>(.*?)</title>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-                        .find(html)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }?.let { title = it }
-                }
-                extractMetaContent(html, "og:image")?.let { thumb = it }
-                extractMetaContent(html, "author")?.let { author = it }
+                    extractMetaContent(html, "og:title")?.let { if (it.isNotBlank()) title = it }
+                    if (title == "${platform.displayName} Video") {
+                        Regex("""<title[^>]*>(.*?)</title>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+                            .find(html)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }?.let { title = it }
+                    }
+                    extractMetaContent(html, "og:image")?.let { if (thumb == null) thumb = it }
+                    extractMetaContent(html, "author")?.let { if (author.isBlank()) author = it }
 
-                val candidates = linkedSetOf<String>()
-                listOf("og:video:secure_url", "og:video:url", "og:video", "twitter:player:stream").forEach { meta ->
-                    extractMetaContent(html, meta)?.takeIf { it.startsWith("http") }?.let { candidates.add(it) }
-                }
-                Regex(""""contentUrl"\s*:\s*"(https?:[^"]+)"""").findAll(html).forEach {
-                    candidates.add(unescapeJsonString(it.groupValues[1]))
-                }
-                Regex("""<(?:video|source)[^>]+src=["'](https?://[^"']+)["']""", RegexOption.IGNORE_CASE)
-                    .findAll(html).forEach { candidates.add(it.groupValues[1].replace("&amp;", "&")) }
-                Regex("""https?://[^\s"'<>\\]+\.mp4(?:\?[^\s"'<>\\]*)?""", RegexOption.IGNORE_CASE)
-                    .findAll(html).take(8).forEach { candidates.add(it.value.replace("&amp;", "&")) }
-
-                candidates.forEachIndexed { idx, cand ->
-                    if (!cand.contains(".m3u8", ignoreCase = true)) {
-                        val size = headContentLength(cand)
-                        val guessedHeight = Regex("""(2160|1440|1080|720|480|360)""").find(cand)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 720
-                        options.add(
-                            VideoQualityOption(
-                                id = "web_mp4_$idx",
-                                label = "${resolutionBadge(guessedHeight)} MP4",
-                                shortTag = "${guessedHeight}p",
-                                height = guessedHeight,
-                                qualityScore = guessedHeight * 10 + (if (size > 0) 20 else 0),
-                                mimeType = "video/mp4",
-                                downloadUrl = cand,
-                                estimatedBytes = size,
-                                referer = url,
-                                hasAudioTrack = true,
-                            ),
-                        )
+                    extractAllMp4Urls(html).take(10).forEachIndexed { idx, cand ->
+                        if (seen.add(cand)) {
+                            val size = headContentLength(cand)
+                            val guessedHeight = Regex("""(2160|1440|1080|720|480|360)""").find(cand)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 720
+                            options.add(
+                                VideoQualityOption(
+                                    id = "web_mp4_$idx",
+                                    label = "${resolutionBadge(guessedHeight)} MP4",
+                                    shortTag = "${guessedHeight}p",
+                                    height = guessedHeight,
+                                    qualityScore = guessedHeight * 10 + (if (size > 0) 20 else 0),
+                                    mimeType = "video/mp4",
+                                    downloadUrl = cand,
+                                    estimatedBytes = size,
+                                    referer = url,
+                                    userAgent = ua,
+                                    hasAudioTrack = true,
+                                ),
+                            )
+                        }
                     }
                 }
             }
@@ -1428,10 +1853,18 @@ object DiyaVideoDownloader {
         if (!referer.isNullOrBlank()) {
             reqBuilder.header("Referer", referer)
         }
+        val cookie = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+        if (!cookie.isNullOrBlank()) {
+            reqBuilder.header("Cookie", cookie)
+        }
 
         client.newCall(reqBuilder.build()).execute().use { resp ->
             if (!resp.isSuccessful) {
                 throw IllegalStateException("Download failed (HTTP ${resp.code})")
+            }
+            val contentType = resp.header("Content-Type")?.lowercase().orEmpty()
+            if (contentType.contains("text/html") || contentType.contains("application/json")) {
+                throw IllegalStateException("Server returned a webpage instead of a video stream. Try analyzing again.")
             }
             val body = resp.body ?: throw IllegalStateException("Empty media stream")
             val total = body.contentLength()
@@ -1582,13 +2015,18 @@ object DiyaVideoDownloader {
 
     private fun headContentLength(url: String): Long = runCatching {
         val req = Request.Builder().url(url).head().header("User-Agent", DESKTOP_UA).build()
-        client.newCall(req).execute().use { resp ->
+        shortClient.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) -1L else resp.header("Content-Length")?.toLongOrNull() ?: 1L
         }
     }.getOrDefault(-1L)
 
     private fun cleanTrailingUrlPunctuation(url: String): String =
         url.trim().trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}', '\'', '"')
+
+    private fun cleanTitle(raw: String, platform: MediaPlatform): String {
+        val trimmed = raw.trim()
+        return if (trimmed.isBlank()) "${platform.displayName} Video" else trimmed
+    }
 
     private fun extractMetaContent(html: String, propertyName: String): String? {
         val p1 = Regex(
@@ -1603,13 +2041,6 @@ object DiyaVideoDownloader {
             ?: p2.find(html)?.groupValues?.getOrNull(1)
         return raw?.replace("&amp;", "&")?.replace("&#039;", "'")?.replace("&quot;", "\"")?.trim()
     }
-
-    private fun unescapeJsonString(raw: String): String =
-        raw.replace("\\/", "/")
-            .replace("\\u0026", "&")
-            .replace("\\u002F", "/")
-            .replace("\\u003d", "=")
-            .replace("\\\"", "\"")
 
     private fun resolutionBadge(height: Int): String = when {
         height >= 2160 -> "2160p 4K UHD"

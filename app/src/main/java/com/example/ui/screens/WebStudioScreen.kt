@@ -3,15 +3,26 @@ package com.example.ui.screens
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
+import android.webkit.URLUtil
 import android.webkit.WebChromeClient
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -55,6 +66,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Refresh
@@ -143,17 +155,23 @@ fun WebStudioScreen(
     val activeProject by viewModel.activeWebProject.collectAsState()
     val isGenerating by viewModel.isGeneratingWeb.collectAsState()
     val buildProgress by viewModel.webBuildProgress.collectAsState()
+    val buildError by viewModel.webBuildError.collectAsState()
 
+    val isEditableProject = activeProject != null && activeProject?.id != "default_omni_ai"
     var selectedStack by remember(activeProject?.id) {
         mutableStateOf(activeProject?.stack?.let { WebStack.safeFrom(it) } ?: WebStack.HTML)
     }
     var promptInput by remember { mutableStateOf("") }
+    var lastSubmittedPrompt by remember { mutableStateOf("") }
+    var forceNewSite by remember(activeProject?.id) { mutableStateOf(false) }
     var viewMode by remember { mutableStateOf(StudioViewMode.PREVIEW) }
     var selectedFileIndex by remember(activeProject?.id) { mutableIntStateOf(0) }
     var consoleError by remember { mutableStateOf<String?>(null) }
     var reloadNonce by remember { mutableIntStateOf(0) }
     var showSavedSheet by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    val effectiveIsEdit = isEditableProject && !forceNewSite
 
     LaunchedEffect(buildProgress.active) {
         if (buildProgress.active) {
@@ -172,17 +190,18 @@ fun WebStudioScreen(
         }
     }
 
-    fun submitPrompt() {
-        val text = promptInput.trim()
+    fun submitPrompt(overridePrompt: String? = null) {
+        val text = (overridePrompt ?: promptInput).trim()
         if (text.isEmpty() || isGenerating) return
         focusManager.clearFocus()
         consoleError = null
+        lastSubmittedPrompt = text
         viewModel.generateOrEditWebProject(
             prompt = text,
             stack = selectedStack,
-            isEdit = activeProject != null,
+            isEdit = effectiveIsEdit,
         )
-        promptInput = ""
+        if (overridePrompt == null) promptInput = ""
         viewMode = StudioViewMode.PREVIEW
     }
 
@@ -340,6 +359,15 @@ fun WebStudioScreen(
                                     settings.domStorageEnabled = true
                                     settings.loadWithOverviewMode = true
                                     settings.useWideViewPort = true
+                                    settings.mediaPlaybackRequiresUserGesture = false
+                                    settings.allowFileAccess = false
+                                    settings.allowContentAccess = true
+                                    settings.builtInZoomControls = true
+                                    settings.displayZoomControls = false
+                                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                    setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+                                        handleWebViewDownload(ctx, url, contentDisposition, mimeType)
+                                    }
                                     webViewClient = WebViewClient()
                                     webChromeClient = object : WebChromeClient() {
                                         override fun onConsoleMessage(msg: ConsoleMessage?): Boolean {
@@ -437,6 +465,13 @@ fun WebStudioScreen(
                         modifier = Modifier.testTag("web_studio_new_btn"),
                     )
                     FloatingIconPill(
+                        icon = Icons.Rounded.Download,
+                        contentDescription = "Download Project",
+                        onClick = { saveWebProjectToDownloads(context, proj) },
+                        darkSurface = viewMode == StudioViewMode.CODE,
+                        modifier = Modifier.testTag("web_studio_download_btn"),
+                    )
+                    FloatingIconPill(
                         icon = Icons.Rounded.Share,
                         contentDescription = "Share HTML",
                         onClick = { shareWebProjectHtml(context, proj) },
@@ -499,35 +534,118 @@ fun WebStudioScreen(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // Compact single-line context strip
-                if (proj != null && !isGenerating) {
+                // Inline build error card with Retry (visible right inside full-screen studio)
+                AnimatedVisibility(visible = !buildError.isNullOrBlank() && !isGenerating) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = DiyaErrorTint,
+                        border = BorderStroke(1.dp, DiyaError.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("web_studio_error_card"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = buildError.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DiyaError,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (lastSubmittedPrompt.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = DiyaError,
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .clickable { submitPrompt(lastSubmittedPrompt) }
+                                        .testTag("web_studio_retry_btn"),
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 12.dp),
+                                    ) {
+                                        Text(
+                                            text = "Retry",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = Color.White,
+                                        )
+                                    }
+                                }
+                            }
+                            IconButton(onClick = { viewModel.clearWebBuildError() }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Dismiss build error", tint = DiyaError, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+
+                // Compact context strip: clear New Site vs Edit Current toggle
+                if (isEditableProject && !isGenerating) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 4.dp),
                     ) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = DiyaGoldTint.copy(alpha = 0.96f),
-                            border = BorderStroke(1.dp, DiyaGoldBorder),
+                            color = if (!forceNewSite) DiyaGoldTint else DiyaSurface.copy(alpha = 0.92f),
+                            border = BorderStroke(1.dp, if (!forceNewSite) DiyaGold else DiyaBorder),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clickable { forceNewSite = false }
+                                .testTag("web_studio_mode_edit"),
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Icon(Icons.Rounded.Edit, contentDescription = null, tint = DiyaGoldDeep, modifier = Modifier.size(12.dp))
+                                Icon(Icons.Rounded.Edit, contentDescription = null, tint = if (!forceNewSite) DiyaGoldDeep else DiyaTextSecondary, modifier = Modifier.size(14.dp))
                                 Text(
-                                    text = "Surgical Edit • only requested changes applied",
+                                    text = "Edit Current",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = DiyaGoldDeep,
+                                    color = if (!forceNewSite) DiyaGoldDeep else DiyaTextSecondary,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (forceNewSite) DiyaGoldTint else DiyaSurface.copy(alpha = 0.92f),
+                            border = BorderStroke(1.dp, if (forceNewSite) DiyaGold else DiyaBorder),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clickable { forceNewSite = true }
+                                .testTag("web_studio_mode_new"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, tint = if (forceNewSite) DiyaGoldDeep else DiyaTextSecondary, modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = "New Site",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (forceNewSite) DiyaGoldDeep else DiyaTextSecondary,
+                                    maxLines = 1,
                                 )
                             }
                         }
                     }
-                } else if (proj == null && !isGenerating) {
+                }
+                if (!effectiveIsEdit && !isGenerating) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -582,10 +700,10 @@ fun WebStudioScreen(
                             onValueChange = { promptInput = it },
                             placeholder = {
                                 Text(
-                                    text = if (proj != null) {
+                                    text = if (effectiveIsEdit) {
                                         "Describe what to edit…"
                                     } else {
-                                        "Describe website or app to build…"
+                                        "Describe NEW website or app to build…"
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = if (viewMode == StudioViewMode.CODE) Color(0xFF9EA6B8) else DiyaTextTertiary,
@@ -620,8 +738,8 @@ fun WebStudioScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = if (proj != null) Icons.Rounded.AutoAwesome else Icons.AutoMirrored.Rounded.Send,
-                                    contentDescription = if (proj != null) "Apply Edit" else "Build",
+                                    imageVector = if (effectiveIsEdit) Icons.Rounded.AutoAwesome else Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = if (effectiveIsEdit) "Apply Edit" else "Build New Website",
                                     tint = if (!isGenerating && promptInput.isNotBlank()) Color.White else DiyaGoldDeep,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -865,6 +983,121 @@ private fun EmptyFullScreenCanvas(
                 }
             }
         }
+    }
+}
+
+private fun writeBytesToDownloads(
+    context: Context,
+    fileName: String,
+    mimeType: String,
+    subFolder: String,
+    bytes: ByteArray,
+): String? = runCatching {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(MediaStore.Downloads.MIME_TYPE, mimeType)
+            put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$subFolder")
+        }
+        val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: return null
+        context.contentResolver.openOutputStream(uri)?.use { out ->
+            out.write(bytes)
+        }
+        "Downloads/$subFolder/$fileName"
+    } else {
+        val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), subFolder).apply { mkdirs() }
+        val file = File(dir, fileName)
+        file.writeBytes(bytes)
+        file.name
+    }
+}.getOrNull()
+
+private fun saveWebProjectToDownloads(context: Context, project: WebProject) {
+    val safeName = project.title.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(28).ifBlank { "diya_web" }
+    val (fileName, mimeType, bytes) = if (project.files.size > 1) {
+        val baos = ByteArrayOutputStream()
+        ZipOutputStream(baos).use { zos ->
+            project.files.forEach { wf ->
+                zos.putNextEntry(ZipEntry(wf.path.trimStart('/')))
+                zos.write(wf.content.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+            if (project.files.none { it.path.equals("preview.html", true) }) {
+                zos.putNextEntry(ZipEntry("preview.html"))
+                zos.write(project.previewHtml.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+        }
+        Triple("${safeName}_project.zip", "application/zip", baos.toByteArray())
+    } else {
+        Triple("$safeName.html", "text/html", project.previewHtml.toByteArray(Charsets.UTF_8))
+    }
+    val saved = writeBytesToDownloads(context, fileName, mimeType, "Diya Downloads", bytes)
+    val msg = if (saved != null) "Saved to $saved" else "Download failed — please try Share."
+    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+}
+
+private fun handleWebViewDownload(
+    context: Context,
+    url: String,
+    contentDisposition: String?,
+    mimeType: String?,
+) {
+    runCatching {
+        when {
+            url.startsWith("data:", ignoreCase = true) -> {
+                val commaIdx = url.indexOf(',')
+                if (commaIdx <= 5) return@runCatching
+                val meta = url.substring(5, commaIdx)
+                val dataPart = url.substring(commaIdx + 1)
+                val detectedMime = meta.substringBefore(';').ifBlank { mimeType ?: "application/octet-stream" }
+                val bytes = if (meta.contains(";base64", ignoreCase = true)) {
+                    Base64.decode(dataPart, Base64.DEFAULT)
+                } else {
+                    Uri.decode(dataPart).toByteArray(Charsets.UTF_8)
+                }
+                val ext = when {
+                    "html" in detectedMime -> "html"
+                    "json" in detectedMime -> "json"
+                    "csv" in detectedMime -> "csv"
+                    "png" in detectedMime -> "png"
+                    "jpeg" in detectedMime || "jpg" in detectedMime -> "jpg"
+                    "svg" in detectedMime -> "svg"
+                    "pdf" in detectedMime -> "pdf"
+                    else -> "txt"
+                }
+                val fileName = URLUtil.guessFileName(null, contentDisposition, detectedMime)
+                    .takeIf { it.isNotBlank() && it != "downloadfile.bin" }
+                    ?: "diya_web_${System.currentTimeMillis()}.$ext"
+                val saved = writeBytesToDownloads(context, fileName, detectedMime, "Diya Web Downloads", bytes)
+                Toast.makeText(
+                    context,
+                    if (saved != null) "Downloaded: $saved" else "Could not save download",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true) -> {
+                val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                val req = android.app.DownloadManager.Request(Uri.parse(url))
+                    .setTitle(fileName)
+                    .setMimeType(mimeType)
+                    .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Diya Web Downloads/$fileName")
+                } else {
+                    req.setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "Diya Web Downloads/$fileName")
+                }
+                dm.enqueue(req)
+                Toast.makeText(context, "Downloading $fileName...", Toast.LENGTH_SHORT).show()
+            }
+            else -> {
+                Toast.makeText(context, "Use the top Download button to save this project.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }.onFailure {
+        Toast.makeText(context, "Download error: ${it.localizedMessage}", Toast.LENGTH_SHORT).show()
     }
 }
 
