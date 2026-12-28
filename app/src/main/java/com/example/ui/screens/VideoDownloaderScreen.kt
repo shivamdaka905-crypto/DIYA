@@ -831,6 +831,7 @@ private fun AnalyzedVideoQualityCard(
                                         color = DiyaTextPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
                                     )
                                     if (option.isHighestRecommended) {
                                         Surface(
@@ -850,7 +851,7 @@ private fun AnalyzedVideoQualityCard(
                                     if (option.isAudioOnly) {
                                         add("Audio Track")
                                     } else if (option.audioMuxUrl != null) {
-                                        add("HD Video + Audio Mux")
+                                        add("HD + Audio")
                                     } else if (option.hasAudioTrack) {
                                         add("Video + Audio")
                                     }
@@ -863,6 +864,8 @@ private fun AnalyzedVideoQualityCard(
                                         text = detailText,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = DiyaTextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }

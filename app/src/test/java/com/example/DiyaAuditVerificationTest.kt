@@ -1297,4 +1297,25 @@ class DiyaAuditVerificationTest {
         assertFalse(svcCls.isAutomationAborted())
         println("AUDIT_STOP_AND_BACK_REFLEX_OK")
     }
+
+    @Test
+    fun youtubeHttp403RangeHelpersTest() {
+        val dl = com.example.media.DiyaVideoDownloader
+        assertTrue(dl.isYouTubeStreamUrl("https://rr4---sn-abc.googlevideo.com/videoplayback?expire=123&itag=137"))
+        assertTrue(dl.isYouTubeStreamUrl("https://www.youtube.com/videoplayback?itag=22"))
+        assertFalse(dl.isYouTubeStreamUrl("https://scontent.cdninstagram.com/v/t50/video.mp4"))
+
+        assertEquals(104857600L, dl.parseContentRangeTotal("bytes 0-4194303/104857600"))
+        assertEquals(524288L, dl.parseContentRangeTotal("bytes 0-524287/524288"))
+        assertEquals(-1L, dl.parseContentRangeTotal("bytes 0-10/*"))
+        assertEquals(-1L, dl.parseContentRangeTotal(null))
+
+        val r1 = dl.appendGoogleVideoRangeParam("https://rr1.googlevideo.com/videoplayback?itag=137", 0L, 4194303L)
+        assertEquals("https://rr1.googlevideo.com/videoplayback?itag=137&range=0-4194303", r1)
+        val r2 = dl.appendGoogleVideoRangeParam(r1, 4194304L, 8388607L)
+        assertEquals(r1, r2)
+        val r3 = dl.appendGoogleVideoRangeParam("https://example.com/clip.mp4", 0L, 100L)
+        assertEquals("https://example.com/clip.mp4", r3)
+        println("AUDIT_YT_403_RANGE_HELPERS_OK")
+    }
 }

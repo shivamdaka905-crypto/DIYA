@@ -16,8 +16,8 @@ android {
     applicationId = "com.diya.android"
     minSdk = 24
     targetSdk = 36
-    versionCode = 56
-    versionName = "3.2.10"
+    versionCode = 57
+    versionName = "3.2.11"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

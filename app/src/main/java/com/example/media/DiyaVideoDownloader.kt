@@ -518,18 +518,19 @@ object DiyaVideoDownloader {
 
         val options = mutableListOf<VideoQualityOption>()
 
-        data class ClientSpec(
+        data class YtClientSpec(
             val name: String,
             val version: String,
             val ua: String,
+            val includeThirdPartyEmbed: Boolean = false,
             val extra: JSONObject.() -> Unit = {},
         )
 
         val innerTubeClients = listOf(
-            ClientSpec(
+            YtClientSpec(
                 name = "ANDROID_VR",
-                version = "1.60.19",
-                ua = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; Quest 3 Build/SQ3A.220605.009.A1) gzip",
+                version = "1.62.27",
+                ua = "com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12L; Quest 3 Build/SQ3A.220605.009.A1) gzip",
             ) {
                 put("androidSdkVersion", 32)
                 put("osName", "Android")
@@ -537,37 +538,61 @@ object DiyaVideoDownloader {
                 put("deviceMake", "Oculus")
                 put("deviceModel", "Quest 3")
             },
-            ClientSpec(
+            YtClientSpec(
+                name = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+                version = "2.0",
+                ua = "Mozilla/5.0 (SmartHub; SMART-TV; U; Linux/SmartTV) AppleWebKit/531.2+ (KHTML, like Gecko) WebBrowser/1.0 SmartTV Safari/531.2+",
+                includeThirdPartyEmbed = true,
+            ),
+            YtClientSpec(
+                name = "ANDROID_CREATOR",
+                version = "25.04.100",
+                ua = "com.google.android.apps.youtube.creator/25.04.100 (Linux; U; Android 15) gzip",
+            ) {
+                put("androidSdkVersion", 35)
+                put("osName", "Android")
+                put("osVersion", "15")
+            },
+            YtClientSpec(
                 name = "IOS",
-                version = "20.10.4",
-                ua = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)",
+                version = "20.11.6",
+                ua = "com.google.ios.youtube/20.11.6 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)",
             ) {
                 put("deviceMake", "Apple")
                 put("deviceModel", "iPhone16,2")
                 put("osName", "iPhone")
                 put("osVersion", "18.3.1.22D72")
             },
-            ClientSpec(
+            YtClientSpec(
                 name = "ANDROID",
-                version = "20.10.38",
-                ua = "com.google.android.youtube/20.10.38 (Linux; U; Android 15) gzip",
+                version = "20.11.39",
+                ua = "com.google.android.youtube/20.11.39 (Linux; U; Android 15) gzip",
             ) {
                 put("androidSdkVersion", 35)
                 put("osName", "Android")
                 put("osVersion", "15")
             },
-            ClientSpec(
+            YtClientSpec(
+                name = "ANDROID_TESTSUITE",
+                version = "1.9",
+                ua = "com.google.android.youtube/1.9 (Linux; U; Android 15) gzip",
+            ) {
+                put("androidSdkVersion", 35)
+                put("osName", "Android")
+                put("osVersion", "15")
+            },
+            YtClientSpec(
                 name = "MWEB",
-                version = "2.20250115.01.00",
+                version = "2.20250220.01.00",
                 ua = MOBILE_UA,
             ),
         )
 
-        var bestAudioUrl: String? = null
-        var bestAudioSize = -1L
+        var fallbackOptions: List<VideoQualityOption> = emptyList()
+        var foundVerifiedWorkingHd = false
 
         for (spec in innerTubeClients) {
-            if (options.count { !it.isAudioOnly && it.qualityScore >= 10800 } >= 2) break
+            if (foundVerifiedWorkingHd) break
             val clientObj = JSONObject().apply {
                 put("clientName", spec.name)
                 put("clientVersion", spec.version)
@@ -579,7 +604,12 @@ object DiyaVideoDownloader {
                 put("videoId", videoId)
                 put("contentCheckOk", true)
                 put("racyCheckOk", true)
-                put("context", JSONObject().put("client", clientObj))
+                put("context", JSONObject().apply {
+                    put("client", clientObj)
+                    if (spec.includeThirdPartyEmbed) {
+                        put("thirdParty", JSONObject().put("embedUrl", "https://www.youtube.com/"))
+                    }
+                })
             }
             val req = Request.Builder()
                 .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
@@ -587,7 +617,12 @@ object DiyaVideoDownloader {
                 .header("User-Agent", spec.ua)
                 .header("Content-Type", "application/json")
                 .header("Origin", "https://www.youtube.com")
+                .header("Referer", "https://www.youtube.com/watch?v=$videoId")
                 .build()
+
+            val clientOptions = mutableListOf<VideoQualityOption>()
+            var clientAudioUrl: String? = null
+            var clientAudioSize = -1L
 
             runCatching {
                 shortClient.newCall(req).execute().use { resp ->
@@ -610,18 +645,18 @@ object DiyaVideoDownloader {
                         val mime = f.optString("mimeType").lowercase()
                         val direct = f.optString("url")
                         if (direct.isNotBlank() && mime.startsWith("audio/mp4")) {
-                            bestAudioUrl = direct
-                            bestAudioSize = f.optString("contentLength").toLongOrNull() ?: -1L
+                            clientAudioUrl = direct
+                            clientAudioSize = f.optString("contentLength").toLongOrNull() ?: -1L
                             val kbps = (f.optInt("bitrate", 128000) / 1000).coerceAtLeast(64)
-                            options.add(
+                            clientOptions.add(
                                 VideoQualityOption(
-                                    id = "yt_audio_m4a_$kbps",
+                                    id = "yt_audio_m4a_${kbps}_${spec.name.lowercase()}",
                                     label = "Audio Only (${kbps}kbps M4A)",
                                     shortTag = "M4A",
                                     qualityScore = 400 + kbps,
                                     mimeType = "audio/mp4",
                                     downloadUrl = direct,
-                                    estimatedBytes = bestAudioSize,
+                                    estimatedBytes = clientAudioSize,
                                     userAgent = spec.ua,
                                     isAudioOnly = true,
                                     hasAudioTrack = true,
@@ -641,9 +676,9 @@ object DiyaVideoDownloader {
                         val size = f.optString("contentLength").toLongOrNull() ?: -1L
                         val mime = f.optString("mimeType").substringBefore(';').ifBlank { "video/mp4" }
                         if (height > 0) {
-                            options.add(
+                            clientOptions.add(
                                 VideoQualityOption(
-                                    id = "yt_mux_${height}_$fps",
+                                    id = "yt_mux_${height}_${fps}_${spec.name.lowercase()}",
                                     label = "${resolutionBadge(height)} MP4",
                                     shortTag = "${height}p",
                                     width = width,
@@ -669,29 +704,57 @@ object DiyaVideoDownloader {
                         val width = f.optInt("width", 0)
                         val fps = f.optInt("fps", 30)
                         val rawSize = f.optString("contentLength").toLongOrNull() ?: -1L
-                        val estTotal = if (rawSize > 0 && bestAudioSize > 0) rawSize + bestAudioSize else rawSize
+                        val estTotal = if (rawSize > 0 && clientAudioSize > 0) rawSize + clientAudioSize else rawSize
                         if (height >= 360) {
-                            options.add(
+                            clientOptions.add(
                                 VideoQualityOption(
-                                    id = "yt_adp_${height}_$fps",
+                                    id = "yt_adp_${height}_${fps}_${spec.name.lowercase()}",
                                     label = "${resolutionBadge(height)}${if (fps >= 50) " ${fps}fps" else ""} HD MP4",
                                     shortTag = "${height}p",
                                     width = width,
                                     height = height,
                                     fps = fps,
-                                    qualityScore = height * 10 + fps + (if (bestAudioUrl != null) 5 else 0),
+                                    qualityScore = height * 10 + fps + (if (clientAudioUrl != null) 5 else 0),
                                     mimeType = "video/mp4",
                                     downloadUrl = direct,
-                                    audioMuxUrl = bestAudioUrl,
+                                    audioMuxUrl = clientAudioUrl,
                                     estimatedBytes = estTotal,
                                     userAgent = spec.ua,
-                                    hasAudioTrack = bestAudioUrl != null,
+                                    hasAudioTrack = clientAudioUrl != null,
                                 ),
                             )
                         }
                     }
                 }
             }
+
+            if (clientOptions.isNotEmpty()) {
+                if (fallbackOptions.isEmpty()) fallbackOptions = clientOptions
+                val sampleVideo = clientOptions.filter { !it.isAudioOnly }.maxByOrNull { it.qualityScore }
+                val sampleMuxed = clientOptions.firstOrNull { !it.isAudioOnly && it.audioMuxUrl == null }
+                val sampleOk = sampleVideo != null && probeStreamAccessible(sampleVideo.downloadUrl, spec.ua)
+                val muxedOk = !sampleOk && sampleMuxed != null && probeStreamAccessible(sampleMuxed.downloadUrl, spec.ua)
+
+                if (sampleOk) {
+                    // Prefer this client's working streams; strip dead 403 audio mux link if audio fails probe
+                    val audioOk = clientAudioUrl == null || probeStreamAccessible(clientAudioUrl!!, spec.ua)
+                    val finalized = clientOptions.map { opt ->
+                        if (opt.audioMuxUrl != null && !audioOk) {
+                            opt.copy(audioMuxUrl = null, hasAudioTrack = false)
+                        } else opt
+                    }
+                    options.addAll(finalized)
+                    if (finalized.any { !it.isAudioOnly && it.qualityScore >= 7200 }) {
+                        foundVerifiedWorkingHd = true
+                    }
+                } else if (muxedOk) {
+                    options.addAll(clientOptions.filter { it.audioMuxUrl == null })
+                }
+            }
+        }
+
+        if (options.isEmpty() && fallbackOptions.isNotEmpty()) {
+            options.addAll(fallbackOptions)
         }
 
         if (options.isEmpty()) {
@@ -1709,31 +1772,27 @@ object DiyaVideoDownloader {
         val muxedTemp = File(tempDir, "muxed_$jobId.mp4")
 
         try {
-            val needsMux = !option.audioMuxUrl.isNullOrBlank() && ext == "mp4"
+            var activeOption = option
+            var needsMux = !activeOption.audioMuxUrl.isNullOrBlank() && ext == "mp4"
             onProgress(
                 VideoDownloadProgress(
                     active = true,
                     title = analysis.title,
-                    qualityLabel = option.label,
+                    qualityLabel = activeOption.label,
                     platform = analysis.platform,
                     progressFraction = 0.02f,
                     stageText = "Connecting to ${analysis.platform.displayName} server...",
                 ),
             )
 
-            val primaryBytes = downloadToFile(
-                url = option.downloadUrl,
-                destFile = primaryTemp,
-                referer = option.referer,
-                userAgent = option.userAgent,
-            ) { downloaded, total ->
+            val emitPrimaryProgress: (Long, Long) -> Unit = { downloaded, total ->
                 val rawFrac = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0.35f
                 val scaled = if (needsMux) rawFrac * 0.72f else rawFrac * 0.96f
                 onProgress(
                     VideoDownloadProgress(
                         active = true,
                         title = analysis.title,
-                        qualityLabel = option.label,
+                        qualityLabel = activeOption.label,
                         platform = analysis.platform,
                         progressFraction = scaled.coerceIn(0.02f, 0.96f),
                         downloadedBytes = downloaded,
@@ -1747,33 +1806,81 @@ object DiyaVideoDownloader {
                 )
             }
 
-            var outputFile = primaryTemp
-            if (needsMux && option.audioMuxUrl != null) {
+            val primaryBytes = try {
+                downloadToFile(
+                    url = activeOption.downloadUrl,
+                    destFile = primaryTemp,
+                    referer = activeOption.referer,
+                    userAgent = activeOption.userAgent,
+                    onChunk = emitPrimaryProgress,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (firstErr: Exception) {
+                val msg = firstErr.message.orEmpty()
+                val isBlocked = analysis.platform == MediaPlatform.YOUTUBE &&
+                    ("HTTP 403" in msg || "HTTP 410" in msg)
+                if (!isBlocked) throw firstErr
+
                 onProgress(
                     VideoDownloadProgress(
                         active = true,
                         title = analysis.title,
-                        qualityLabel = option.label,
+                        qualityLabel = activeOption.label,
+                        platform = analysis.platform,
+                        progressFraction = 0.05f,
+                        stageText = "Switching to backup HD server...",
+                    ),
+                )
+                val fresh = extractYouTube(analysis.normalizedUrl)
+                val candidates = fresh?.options.orEmpty()
+                    .filter { it.isAudioOnly == activeOption.isAudioOnly && it.downloadUrl != activeOption.downloadUrl }
+                    .sortedWith(
+                        compareByDescending<VideoQualityOption> { it.height == activeOption.height }
+                            .thenByDescending { it.height in 1..activeOption.height }
+                            .thenByDescending { it.qualityScore },
+                    )
+                val working = candidates.firstOrNull { probeStreamAccessible(it.downloadUrl, it.userAgent, it.referer) }
+                    ?: candidates.firstOrNull()
+                    ?: throw firstErr
+                activeOption = working
+                needsMux = !activeOption.audioMuxUrl.isNullOrBlank() && ext == "mp4"
+                downloadToFile(
+                    url = activeOption.downloadUrl,
+                    destFile = primaryTemp,
+                    referer = activeOption.referer,
+                    userAgent = activeOption.userAgent,
+                    onChunk = emitPrimaryProgress,
+                )
+            }
+
+            var outputFile = primaryTemp
+            if (needsMux && activeOption.audioMuxUrl != null) {
+                onProgress(
+                    VideoDownloadProgress(
+                        active = true,
+                        title = analysis.title,
+                        qualityLabel = activeOption.label,
                         platform = analysis.platform,
                         progressFraction = 0.75f,
                         downloadedBytes = primaryBytes,
-                        totalBytes = option.estimatedBytes,
+                        totalBytes = activeOption.estimatedBytes,
                         stageText = "Downloading HD audio track...",
                     ),
                 )
                 val audioResult = runCatching {
                     downloadToFile(
-                        url = option.audioMuxUrl,
+                        url = activeOption.audioMuxUrl!!,
                         destFile = audioTemp,
-                        referer = option.referer,
-                        userAgent = option.userAgent,
+                        referer = activeOption.referer,
+                        userAgent = activeOption.userAgent,
                     ) { downloaded, total ->
                         val frac = 0.75f + (if (total > 0) (downloaded.toFloat() / total.toFloat()) * 0.16f else 0.08f)
                         onProgress(
                             VideoDownloadProgress(
                                 active = true,
                                 title = analysis.title,
-                                qualityLabel = option.label,
+                                qualityLabel = activeOption.label,
                                 platform = analysis.platform,
                                 progressFraction = frac.coerceIn(0.75f, 0.91f),
                                 stageText = "Downloading HD audio (${formatBytes(downloaded)})...",
@@ -1786,7 +1893,7 @@ object DiyaVideoDownloader {
                         VideoDownloadProgress(
                             active = true,
                             title = analysis.title,
-                            qualityLabel = option.label,
+                            qualityLabel = activeOption.label,
                             platform = analysis.platform,
                             progressFraction = 0.93f,
                             stageText = "Muxing crystal-clear HD video & audio...",
@@ -1805,10 +1912,10 @@ object DiyaVideoDownloader {
                 VideoDownloadProgress(
                     active = true,
                     title = analysis.title,
-                    qualityLabel = option.label,
+                    qualityLabel = activeOption.label,
                     platform = analysis.platform,
                     progressFraction = 0.98f,
-                    stageText = "Saving to Gallery (${if (option.isAudioOnly) "Music/Diya Downloads" else "Movies/Diya Downloads"})...",
+                    stageText = "Saving to Gallery (${if (activeOption.isAudioOnly) "Music/Diya Downloads" else "Movies/Diya Downloads"})...",
                 ),
             )
 
@@ -1816,17 +1923,17 @@ object DiyaVideoDownloader {
                 context = context,
                 sourceFile = outputFile,
                 displayName = finalFileName,
-                mimeType = option.mimeType,
-                isAudio = option.isAudioOnly,
+                mimeType = activeOption.mimeType,
+                isAudio = activeOption.isAudioOnly,
             )
 
             return@withContext DownloadedMediaItem(
                 id = UUID.randomUUID().toString(),
                 title = analysis.title,
                 platform = analysis.platform.name,
-                qualityLabel = option.label,
+                qualityLabel = activeOption.label,
                 fileSizeBytes = outputFile.length(),
-                mimeType = option.mimeType,
+                mimeType = activeOption.mimeType,
                 contentUriString = savedUri.toString(),
                 sourceUrl = analysis.normalizedUrl,
                 downloadedAtMillis = System.currentTimeMillis(),
@@ -1838,6 +1945,37 @@ object DiyaVideoDownloader {
         }
     }
 
+    internal fun isYouTubeStreamUrl(url: String): Boolean {
+        val low = url.lowercase()
+        return low.contains("googlevideo.com") || low.contains("youtube.com/videoplayback")
+    }
+
+    internal fun parseContentRangeTotal(contentRange: String?): Long {
+        if (contentRange.isNullOrBlank()) return -1L
+        val afterSlash = contentRange.substringAfter('/', "").trim()
+        return afterSlash.toLongOrNull()?.takeIf { it > 0L } ?: -1L
+    }
+
+    internal fun appendGoogleVideoRangeParam(url: String, start: Long, end: Long): String {
+        if (!isYouTubeStreamUrl(url) || url.contains("range=")) return url
+        val sep = if ('?' in url) '&' else '?'
+        return "$url${sep}range=$start-$end"
+    }
+
+    private fun probeStreamAccessible(url: String, userAgent: String?, referer: String? = null): Boolean = runCatching {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", userAgent ?: DESKTOP_UA)
+            .header("Range", "bytes=0-1")
+            .header("Accept", "*/*")
+        if (!isYouTubeStreamUrl(url) && !referer.isNullOrBlank()) {
+            req.header("Referer", referer)
+        }
+        shortClient.newCall(req.build()).execute().use { resp ->
+            resp.code in listOf(200, 206)
+        }
+    }.getOrDefault(false)
+
     private suspend fun downloadToFile(
         url: String,
         destFile: File,
@@ -1845,17 +1983,163 @@ object DiyaVideoDownloader {
         userAgent: String?,
         onChunk: (Long, Long) -> Unit,
     ): Long {
+        val isYt = isYouTubeStreamUrl(url)
+        if (isYt) {
+            // 1) Preferred for googlevideo.com: chunked Range download (4 MB chunks) with matching native UA and NO cookies
+            val chunkResult = runCatching {
+                downloadChunkedGoogleVideo(
+                    url = url,
+                    destFile = destFile,
+                    userAgent = userAgent ?: DESKTOP_UA,
+                    useQueryRange = false,
+                    sendYouTubeOrigin = false,
+                    onChunk = onChunk,
+                )
+            }
+            if (chunkResult.isSuccess) return chunkResult.getOrThrow()
+            val err1 = chunkResult.exceptionOrNull()
+            if (err1 is CancellationException) throw err1
+
+            // 2) Retry using &range=start-end query parameter + YouTube Origin/Referer headers
+            val queryRangeResult = runCatching {
+                downloadChunkedGoogleVideo(
+                    url = url,
+                    destFile = destFile,
+                    userAgent = userAgent ?: DESKTOP_UA,
+                    useQueryRange = true,
+                    sendYouTubeOrigin = true,
+                    onChunk = onChunk,
+                )
+            }
+            if (queryRangeResult.isSuccess) return queryRangeResult.getOrThrow()
+            val err2 = queryRangeResult.exceptionOrNull()
+            if (err2 is CancellationException) throw err2
+
+            // 3) Single-shot fallback with desktop UA + Origin/Referer
+            return downloadSingleShotToFile(
+                url = url,
+                destFile = destFile,
+                referer = "https://www.youtube.com/",
+                userAgent = DESKTOP_UA,
+                includeCookies = false,
+                origin = "https://www.youtube.com",
+                onChunk = onChunk,
+            )
+        }
+        return downloadSingleShotToFile(
+            url = url,
+            destFile = destFile,
+            referer = referer,
+            userAgent = userAgent,
+            includeCookies = true,
+            origin = null,
+            onChunk = onChunk,
+        )
+    }
+
+    private suspend fun downloadChunkedGoogleVideo(
+        url: String,
+        destFile: File,
+        userAgent: String,
+        useQueryRange: Boolean,
+        sendYouTubeOrigin: Boolean,
+        onChunk: (Long, Long) -> Unit,
+    ): Long {
+        val ctx = currentCoroutineContext()
+        val chunkSize = 4L * 1024L * 1024L // 4 MB chunks avoid YouTube CDN throttling / 403
+        var offset = 0L
+        var totalSize = -1L
+        var lastEmit = 0L
+
+        FileOutputStream(destFile).use { output ->
+            while (totalSize < 0L || offset < totalSize) {
+                ctx.ensureActive()
+                val end = if (totalSize > 0L) (offset + chunkSize - 1L).coerceAtMost(totalSize - 1L) else offset + chunkSize - 1L
+                val targetUrl = if (useQueryRange) appendGoogleVideoRangeParam(url, offset, end) else url
+                val reqBuilder = Request.Builder()
+                    .url(targetUrl)
+                    .header("User-Agent", userAgent)
+                    .header("Accept", "*/*")
+                if (!useQueryRange) {
+                    reqBuilder.header("Range", "bytes=$offset-$end")
+                }
+                if (sendYouTubeOrigin) {
+                    reqBuilder.header("Origin", "https://www.youtube.com")
+                    reqBuilder.header("Referer", "https://www.youtube.com/")
+                }
+
+                var chunkRead = 0L
+                var serverSentFullBody = false
+                client.newCall(reqBuilder.build()).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        throw IllegalStateException("Download failed (HTTP ${resp.code})")
+                    }
+                    val contentType = resp.header("Content-Type")?.lowercase().orEmpty()
+                    if (contentType.contains("text/html") || contentType.contains("application/json")) {
+                        throw IllegalStateException("Server returned a webpage instead of a video stream.")
+                    }
+                    val body = resp.body ?: throw IllegalStateException("Empty media stream")
+                    val crTotal = parseContentRangeTotal(resp.header("Content-Range"))
+                    if (crTotal > 0L) {
+                        totalSize = crTotal
+                    } else if (resp.code == 200 && offset == 0L) {
+                        val cl = body.contentLength()
+                        if (cl > 0L) totalSize = cl
+                        serverSentFullBody = true
+                    }
+
+                    body.byteStream().use { input ->
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            ctx.ensureActive()
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            chunkRead += read
+                            val now = System.currentTimeMillis()
+                            if (now - lastEmit >= 160L) {
+                                lastEmit = now
+                                onChunk(offset + chunkRead, totalSize)
+                            }
+                        }
+                    }
+                }
+                offset += chunkRead
+                if (chunkRead <= 0L) break
+                if (serverSentFullBody) break
+            }
+            output.flush()
+        }
+        if (offset <= 0L) throw IllegalStateException("Downloaded file is empty")
+        onChunk(offset, totalSize)
+        return offset
+    }
+
+    private suspend fun downloadSingleShotToFile(
+        url: String,
+        destFile: File,
+        referer: String?,
+        userAgent: String?,
+        includeCookies: Boolean,
+        origin: String?,
+        onChunk: (Long, Long) -> Unit,
+    ): Long {
         val ctx = currentCoroutineContext()
         val reqBuilder = Request.Builder()
             .url(url)
             .header("User-Agent", userAgent ?: DESKTOP_UA)
             .header("Accept", "*/*")
+        if (!origin.isNullOrBlank()) {
+            reqBuilder.header("Origin", origin)
+        }
         if (!referer.isNullOrBlank()) {
             reqBuilder.header("Referer", referer)
         }
-        val cookie = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
-        if (!cookie.isNullOrBlank()) {
-            reqBuilder.header("Cookie", cookie)
+        if (includeCookies) {
+            val cookie = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+            if (!cookie.isNullOrBlank()) {
+                reqBuilder.header("Cookie", cookie)
+            }
         }
 
         client.newCall(reqBuilder.build()).execute().use { resp ->
